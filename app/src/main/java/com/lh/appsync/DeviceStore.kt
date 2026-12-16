@@ -15,6 +15,16 @@ class DeviceStore(private val context: Context) {
 
     private val KEY_DEVICES = stringPreferencesKey("devices")
     private val KEY_HISTORY = stringPreferencesKey("history")
+    private val KEY_THEME = stringPreferencesKey("theme_mode")
+
+    suspend fun loadThemeMode(): ThemeMode {
+        val raw = context.dataStore.data.first()[KEY_THEME] ?: return ThemeMode.SYSTEM
+        return runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
+    }
+
+    suspend fun saveThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[KEY_THEME] = mode.name }
+    }
 
     suspend fun loadDevices(): List<TargetDevice> {
         val raw = context.dataStore.data.first()[KEY_DEVICES] ?: return emptyList()

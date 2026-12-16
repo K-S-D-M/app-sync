@@ -22,6 +22,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _selected = MutableStateFlow<Set<String>>(emptySet())
     val selected: StateFlow<Set<String>> = _selected.asStateFlow()
 
+    private val _themeMode = MutableStateFlow(ThemeMode.SYSTEM)
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
     private val _devices = MutableStateFlow<List<TargetDevice>>(emptyList())
     val devices: StateFlow<List<TargetDevice>> = _devices.asStateFlow()
 
@@ -39,10 +42,16 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            _themeMode.value = store.loadThemeMode()
             _devices.value = store.loadDevices()
             _history.value = store.loadHistory()
             _apps.value = scanner.scan()
         }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        _themeMode.value = mode
+        viewModelScope.launch { store.saveThemeMode(mode) }
     }
 
     fun refreshApps() {
