@@ -30,7 +30,7 @@ object AdbKeyAssets {
             val f = File(dir, name)
             val asset = ctx.assets.open("adbkey/$name").use { it.readBytes() }
             if (!f.exists() || f.length() != asset.size.toLong() || f.readBytes().contentEquals(asset).not()) {
-                f.outputStream().use { asset.copyTo(it) }
+                f.writeBytes(asset)
             }
         }
         return dir
