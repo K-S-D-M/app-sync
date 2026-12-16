@@ -112,7 +112,7 @@ class SyncEngine(
     }
 
     /** 安装失败且属于连接类错误时重试一次（Broken pipe 多为上一条 adb 连接被对方关掉） */
-    private fun installWithRetry(host: String, port: Int, files: List<java.io.File>): Boolean {
+    private suspend fun installWithRetry(host: String, port: Int, files: List<java.io.File>): Boolean {
         var last: Exception? = null
         repeat(2) { attempt ->
             try {
