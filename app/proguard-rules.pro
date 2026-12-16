@@ -1,0 +1,2 @@
+-keep class dadb.** { *; }
+-dontwarn kotlinx.coroutines.**
