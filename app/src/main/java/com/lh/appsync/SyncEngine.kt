@@ -12,7 +12,7 @@ import java.util.UUID
  */
 class SyncEngine(
     private val context: Context,
-    private val adb: AdbClient = AdbClient(),
+    private val adb: AdbClient = AdbClient(AdbKeyAssets.keyPair(context)),
 ) {
 
     data class Progress(

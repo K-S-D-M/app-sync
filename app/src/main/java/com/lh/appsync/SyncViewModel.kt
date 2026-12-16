@@ -16,7 +16,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val store = DeviceStore(app)
     private val scanner = AppScanner2(app)
     private val engine = SyncEngine(app)
-    private val adb = AdbClient()
+    private val adb = AdbClient(AdbKeyAssets.keyPair(app))
 
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
