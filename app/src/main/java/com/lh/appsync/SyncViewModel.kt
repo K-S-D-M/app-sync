@@ -75,6 +75,16 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _guide = MutableStateFlow<ConnectGuide?>(null)
     val guide: StateFlow<ConnectGuide?> = _guide.asStateFlow()
 
+    // ---- 无线调试扫码配对 ----
+    private val _qrScanning = MutableStateFlow(false)
+    val qrScanning: StateFlow<Boolean> = _qrScanning.asStateFlow()
+
+    private val _pairing = MutableStateFlow(false)
+    val pairing: StateFlow<Boolean> = _pairing.asStateFlow()
+
+    private val _pairMessage = MutableStateFlow<String?>(null)
+    val pairMessage: StateFlow<String?> = _pairMessage.asStateFlow()
+
     data class ConnectGuide(val host: String, val port: Int, val reason: String)
 
     init {
@@ -268,6 +278,73 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    // ---- 扫码配对 ----
+    fun startQrScan() {
+        _qrScanning.value = true
+        _pairMessage.value = null
+    }
+    fun stopQrScan() { _qrScanning.value = false }
+
+    /** 扫码得到 QR 文本，开始：解析 -> 找 mDNS 配对端口 -> SPAKE2 配对 -> 找连接端口 -> 添加设备 */
+    fun onQrScanned(raw: String) {
+        _qrScanning.value = false
+        val payload = WirelessDebugQr.parse(raw)
+        if (payload == null) {
+            _pairMessage.value = "不是 ADB 无线调试配对码
+（内容应为 WIFI:T:ADB;S:...;P:...;;）"
+            return
+        }
+        _pairing.value = true
+        _pairMessage.value = "正在配对 ${payload.serviceName}…"
+        viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val svc = AdbMdns.findPairing(ctx, payload.serviceName, 20000)
+                if (svc == null) {
+                    _pairMessage.value = "找不到配对服务（mDNS）：
+确认对方停在「使用配对码配对设备」页面，且两台在同一 WiFi"
+                    return@launch
+                }
+                val result = withContext(Dispatchers.IO) {
+                    WirelessPairing.pair(ctx, svc.host, svc.port, payload.password)
+                }
+                if (!result.ok) {
+                    _pairMessage.value = result.message
+                    return@launch
+                }
+
+                // 配对成功：找 _adb-tls-connect 端口，再用它做 adb 连接
+                val conn = AdbMdns.findConnect(ctx, 8000)
+                val targetPort = conn?.port
+                _pairMessage.value = if (targetPort != null)
+                    "配对成功，正在连接 ${conn.host}:$targetPort…"
+                else "配对成功，正在查找连接端口…"
+
+                val host = conn?.host ?: svc.host
+                val port = targetPort ?: 5555
+                var model = ""
+                var androidVer = ""
+                try {
+                    val info = withContext(Dispatchers.IO) { adb.connect(host, port) }
+                    model = info.model
+                    androidVer = info.androidVersion
+                } catch (e: Exception) {
+                    _pairMessage.value = "配对成功，但连接失败：${e.message ?: e.javaClass.simpleName}"
+                    return@launch
+                }
+
+                addDevice("${model.ifBlank { "设备" }} ($host:$port)", host, port)
+                _pairMessage.value = "配对成功：${model.ifBlank { host }}（Android $androidVer）"
+            } catch (e: Exception) {
+                _pairMessage.value = "配对失败：${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                _pairing.value = false
+            }
+        }
+    }
+
+    fun dismissPairMessage() { _pairMessage.value = null }
 
     fun consumeToast() { _toast.value = null }
 }

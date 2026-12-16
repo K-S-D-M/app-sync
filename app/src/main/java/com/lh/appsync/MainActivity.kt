@@ -55,6 +55,9 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
     val toast by vm.toast.collectAsState()
     val compareDevice by vm.compareDevice.collectAsState()
     val guide by vm.guide.collectAsState()
+    val qrScanning by vm.qrScanning.collectAsState()
+    val pairing by vm.pairing.collectAsState()
+    val pairMessage by vm.pairMessage.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(toast) {
@@ -62,6 +65,27 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
     }
 
     guide?.let { ConnectGuideDialog(it) { vm.dismissGuide() } }
+    pairMessage?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { vm.dismissPairMessage() },
+            title = { Text(if (pairing) "配对中" else "配对结果") },
+            text = {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    if (pairing) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(msg)
+                }
+            },
+            confirmButton = { TextButton(onClick = { vm.dismissPairMessage() }) { Text("好") } },
+        )
+    }
+
+    if (qrScanning) {
+        QrScanScreen(onScanned = { vm.onQrScanned(it) }, onBack = { vm.stopQrScan() })
+        return
+    }
 
     val compare = compareDevice
     if (compare != null) {
@@ -380,6 +404,12 @@ fun DevicesTab(vm: SyncViewModel) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("局域网发现", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { vm.startQrScan() }, shape = RoundedCornerShape(20.dp)) {
+                    Icon(Icons.Default.Camera, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("扫码配对")
+                }
+                Spacer(Modifier.width(6.dp))
                 FilledTonalButton(onClick = { vm.scanLan() }, enabled = !scanningLan, shape = RoundedCornerShape(20.dp)) {
                     if (scanningLan) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Default.WifiFind, null, Modifier.size(18.dp))
