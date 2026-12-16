@@ -291,8 +291,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _qrScanning.value = false
         val payload = WirelessDebugQr.parse(raw)
         if (payload == null) {
-            _pairMessage.value = "不是 ADB 无线调试配对码
-（内容应为 WIFI:T:ADB;S:...;P:...;;）"
+            _pairMessage.value = "不是 ADB 无线调试配对码\n（内容应为 WIFI:T:ADB;S:...;P:...;;）"
             return
         }
         _pairing.value = true
@@ -302,8 +301,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 val ctx = getApplication<Application>()
                 val svc = AdbMdns.findPairing(ctx, payload.serviceName, 20000)
                 if (svc == null) {
-                    _pairMessage.value = "找不到配对服务（mDNS）：
-确认对方停在「使用配对码配对设备」页面，且两台在同一 WiFi"
+                    _pairMessage.value = "找不到配对服务（mDNS）：\n确认对方停在「使用配对码配对设备」页面，且两台在同一 WiFi"
                     return@launch
                 }
                 val result = withContext(Dispatchers.IO) {
