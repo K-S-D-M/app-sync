@@ -100,6 +100,11 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 label = { Text("仅本机独有 $nOnlyLocal") },
                 leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
             )
+            AssistChip(
+                onClick = { },
+                enabled = false,
+                label = { Text("对方更新 ${items.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }} 不能推") },
+            )
             TextButton(onClick = { vm.clearCompareSelection() }) { Text("清空") }
         }
 
