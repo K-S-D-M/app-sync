@@ -212,6 +212,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             .map { it.packageName }
     }
 
+    /** 一键添加：按差异类型勾选（可多选），不覆盖已选 */
+    fun selectCompareByKinds(items: List<DeviceCompare.CompareItem>, kinds: Set<DeviceCompare.DiffKind>) {
+        _compareSelected.value = _compareSelected.value + items
+            .filter { it.kind in kinds }
+            .map { it.packageName }
+    }
+
     fun clearCompareSelection() { _compareSelected.value = emptySet() }
 
     /** 从对比页直接推送选中的项 */

@@ -3,6 +3,8 @@
 package com.lh.appsync
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -75,11 +77,29 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             }
         }
 
+        val nNewer = items.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER }
+        val nOnlyLocal = items.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { vm.selectSyncable(items) }) { Text("全选可同步") }
+            AssistChip(
+                onClick = { vm.selectSyncable(items) },
+                label = { Text("一键全选可同步 ${syncable.size}") },
+                leadingIcon = { Icon(Icons.Default.DoneAll, null, Modifier.size(16.dp)) },
+            )
+            AssistChip(
+                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.LOCAL_NEWER)) },
+                label = { Text("同应用更新 $nNewer") },
+                leadingIcon = { Icon(Icons.Default.ArrowUpward, null, Modifier.size(16.dp)) },
+            )
+            AssistChip(
+                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.ONLY_LOCAL)) },
+                label = { Text("仅本机独有 $nOnlyLocal") },
+                leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
+            )
             TextButton(onClick = { vm.clearCompareSelection() }) { Text("清空") }
         }
 
