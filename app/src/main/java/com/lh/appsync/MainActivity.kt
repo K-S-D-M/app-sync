@@ -68,6 +68,28 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
     }
 
     guide?.let { ConnectGuideDialog(it) { vm.dismissGuide() } }
+    val failure by vm.failureNotice.collectAsState()
+    failure?.let { f ->
+        AlertDialog(
+            onDismissRequest = { vm.dismissFailureNotice() },
+            icon = { Icon(Icons.Default.WarningAmber, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(f.info.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${f.appLabel} → ${f.deviceName}", style = MaterialTheme.typography.titleSmall)
+                    Text(f.info.detail, style = MaterialTheme.typography.bodySmall)
+                    if (f.rawMessage.isNotBlank()) {
+                        Text(
+                            "原始报错：${f.rawMessage.trim().take(180)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { vm.dismissFailureNotice() }) { Text("知道了") } },
+        )
+    }
     pairMessage?.let { msg ->
         AlertDialog(
             onDismissRequest = { vm.dismissPairMessage() },

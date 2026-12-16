@@ -26,10 +26,24 @@ class SyncEngine(
         val finished: Boolean = false,
     )
 
+    /** 一条需要弹窗/通知的安装失败记录 */
+    data class FailureNotice(
+        val appLabel: String,
+        val packageName: String,
+        val deviceName: String,
+        val rawMessage: String,
+        val info: InstallFailures.Info,
+    )
+
+    /** 是否需要向用户弹窗/发通知的失败类型（连接类只重试，不打扰） */
+    fun needsNotice(kind: InstallFailures.Kind): Boolean =
+        kind != InstallFailures.Kind.CONNECTION && kind != InstallFailures.Kind.OTHER
+
     suspend fun sync(
         apps: List<AppEntry>,
         devices: List<TargetDevice>,
         onProgress: (Progress) -> Unit = {},
+        onFailure: (FailureNotice) -> Unit = {},
     ): List<SyncRecord> = withContext(Dispatchers.IO) {
         val records = mutableListOf<SyncRecord>()
         val statuses = mutableMapOf<String, MutableMap<String, DeviceInstallStatus>>()
@@ -59,14 +73,29 @@ class SyncEngine(
 
                 var ok = false
                 var msg: String
+                var raw: String? = null
                 try {
-                    adb.install(device.host, device.port, extracted.apkFiles)
-                    ok = true
-                    msg = "安装成功"
+                    ok = installWithRetry(device.host, device.port, extracted.apkFiles)
+                    msg = if (ok) "安装成功" else "安装失败"
                 } catch (e: IOException) {
-                    msg = e.message ?: "安装失败"
+                    raw = e.message ?: "安装失败"
+                    msg = InstallFailures.shortText(raw)
                 } catch (e: Exception) {
-                    msg = "连接失败: ${e.message ?: e.javaClass.simpleName}"
+                    raw = e.message ?: e.javaClass.simpleName
+                    msg = "连接失败：" + raw
+                }
+
+                if (!ok) {
+                    val info = InstallFailures.classify(raw)
+                    if (needsNotice(info.kind)) {
+                        android.util.Log.w("AppSync", "notice ${app.packageName} -> ${device.name}: ${info.title}")
+                        onFailure(
+                            FailureNotice(
+                                appLabel = app.label, packageName = app.packageName,
+                                deviceName = device.name, rawMessage = raw.orEmpty(), info = info,
+                            )
+                        )
+                    }
                 }
 
                 statuses[app.packageName]!![device.id] = DeviceInstallStatus(
@@ -80,6 +109,26 @@ class SyncEngine(
         }
         onProgress(Progress(apps.size, apps.size, devices.size, devices.size, "", "", statuses, finished = true))
         records
+    }
+
+    /** 安装失败且属于连接类错误时重试一次（Broken pipe 多为上一条 adb 连接被对方关掉） */
+    private fun installWithRetry(host: String, port: Int, files: List<java.io.File>): Boolean {
+        var last: Exception? = null
+        repeat(2) { attempt ->
+            try {
+                adb.install(host, port, files)
+                return true
+            } catch (e: IOException) {
+                last = e
+                val kind = InstallFailures.classify(e.message).kind
+                if (attempt == 0 && (kind == InstallFailures.Kind.CONNECTION || kind == InstallFailures.Kind.OTHER)) {
+                    Thread.sleep(600)
+                } else {
+                    throw e
+                }
+            }
+        }
+        throw last ?: IOException("安装失败")
     }
 
     private fun record(app: AppEntry, device: TargetDevice, ok: Boolean, msg: String) = SyncRecord(

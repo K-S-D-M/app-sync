@@ -72,6 +72,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     val scanningLan: StateFlow<Boolean> = _scanningLan.asStateFlow()
 
     // ---- 连接引导（P1）----
+    // ---- 安装失败提醒（弹窗 + 系统通知）----
+    private val _failureNotice = MutableStateFlow<SyncEngine.FailureNotice?>(null)
+    val failureNotice: StateFlow<SyncEngine.FailureNotice?> = _failureNotice.asStateFlow()
+
     private val _guide = MutableStateFlow<ConnectGuide?>(null)
     val guide: StateFlow<ConnectGuide?> = _guide.asStateFlow()
 
@@ -233,7 +237,12 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _busy.value = true
             _progress.value = SyncEngine.Progress(appTotal = targets.size, deviceTotal = 1)
             try {
-                val records = engine.sync(targets, listOf(device)) { p -> _progress.value = p }
+                val failures = mutableListOf<SyncEngine.FailureNotice>()
+                val records = engine.sync(targets, listOf(device), onProgress = { p -> _progress.value = p }) { f ->
+                    failures.add(f)
+                    _failureNotice.value = f
+                    SystemNotifier.notifyFailure(getApplication(), f.info.title, "${f.appLabel} → ${f.deviceName}", f.info.detail)
+                }
                 store.appendHistory(records)
                 _history.value = store.loadHistory()
                 val ok = records.count { it.success }
@@ -295,7 +304,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _busy.value = true
             _progress.value = SyncEngine.Progress(appTotal = targets.size, deviceTotal = devices.size)
             try {
-                val records = engine.sync(targets, devices) { p -> _progress.value = p }
+                val records = engine.sync(targets, devices, onProgress = { p -> _progress.value = p }) { f ->
+                    _failureNotice.value = f
+                    SystemNotifier.notifyFailure(getApplication(), f.info.title, "${f.appLabel} → ${f.deviceName}", f.info.detail)
+                }
                 store.appendHistory(records)
                 _history.value = store.loadHistory()
                 val ok = records.count { it.success }
@@ -371,6 +383,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    fun dismissFailureNotice() { _failureNotice.value = null }
 
     fun dismissPairMessage() { _pairMessage.value = null }
 
