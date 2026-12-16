@@ -3,21 +3,29 @@ package com.lh.appsync
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = DeviceStore(app)
-    private val scanner = AppScanner(app)
+    private val scanner = AppScanner2(app)
     private val engine = SyncEngine(app)
     private val adb = AdbClient()
 
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
+
+    private val _filter = MutableStateFlow(AppFilter.THIRD_PARTY)
+    val filter: StateFlow<AppFilter> = _filter.asStateFlow()
+
+    private val _scanning = MutableStateFlow(false)
+    val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
 
     private val _selected = MutableStateFlow<Set<String>>(emptySet())
     val selected: StateFlow<Set<String>> = _selected.asStateFlow()
@@ -40,13 +48,42 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
 
+    // ---- 对比 ----
+    private val _compareDevice = MutableStateFlow<TargetDevice?>(null)
+    val compareDevice: StateFlow<TargetDevice?> = _compareDevice.asStateFlow()
+
+    private val _compareItems = MutableStateFlow<List<DeviceCompare.CompareItem>>(emptyList())
+    val compareItems: StateFlow<List<DeviceCompare.CompareItem>> = _compareItems.asStateFlow()
+
+    private val _comparing = MutableStateFlow(false)
+    val comparing: StateFlow<Boolean> = _comparing.asStateFlow()
+
+    private val _compareSelected = MutableStateFlow<Set<String>>(emptySet())
+    val compareSelected: StateFlow<Set<String>> = _compareSelected.asStateFlow()
+
+    private val _compareHint = MutableStateFlow<String?>(null)
+    val compareHint: StateFlow<String?> = _compareHint.asStateFlow()
+
+    // ---- 局域网发现 ----
+    private val _found = MutableStateFlow<List<LanScanner.FoundDevice>>(emptyList())
+    val found: StateFlow<List<LanScanner.FoundDevice>> = _found.asStateFlow()
+
+    private val _scanningLan = MutableStateFlow(false)
+    val scanningLan: StateFlow<Boolean> = _scanningLan.asStateFlow()
+
+    // ---- 连接引导（P1）----
+    private val _guide = MutableStateFlow<ConnectGuide?>(null)
+    val guide: StateFlow<ConnectGuide?> = _guide.asStateFlow()
+
+    data class ConnectGuide(val host: String, val port: Int, val reason: String)
+
     init {
         viewModelScope.launch {
             _themeMode.value = store.loadThemeMode()
             _devices.value = store.loadDevices()
             _history.value = store.loadHistory()
-            _apps.value = scanner.scan()
         }
+        refreshApps(rescan = true)
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -54,8 +91,21 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { store.saveThemeMode(mode) }
     }
 
-    fun refreshApps() {
-        viewModelScope.launch { _apps.value = scanner.scan() }
+    fun setFilter(f: AppFilter) {
+        _filter.value = f
+        refreshApps(rescan = true)
+    }
+
+    fun refreshApps(rescan: Boolean = true) {
+        viewModelScope.launch {
+            _scanning.value = true
+            try {
+                _apps.value = withContext(Dispatchers.IO) { scanner.scan(_filter.value) }
+                if (rescan) _selected.value = emptySet()
+            } finally {
+                _scanning.value = false
+            }
+        }
     }
 
     fun toggleSelect(pkg: String) {
@@ -73,6 +123,17 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             val d = TargetDevice(id = UUID.randomUUID().toString(), name = name, host = host, port = port)
             _devices.value = _devices.value + d
             store.saveDevices(_devices.value)
+        }
+    }
+
+    fun addDeviceFromFound(f: LanScanner.FoundDevice) {
+        viewModelScope.launch {
+            val dup = _devices.value.any { it.host == f.ip && it.port == f.port }
+            if (dup) { _toast.value = "${f.ip} 已在列表中"; return@launch }
+            val d = TargetDevice(id = UUID.randomUUID().toString(), name = "设备 ${f.ip}", host = f.ip, port = f.port)
+            _devices.value = _devices.value + d
+            store.saveDevices(_devices.value)
+            _toast.value = "已添加 ${f.ip}"
         }
     }
 
@@ -96,9 +157,90 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 store.saveDevices(_devices.value)
                 _toast.value = "已连接 ${info.model}（Android ${info.androidVersion}）"
             } catch (e: Exception) {
-                _toast.value = "连接失败：${e.message ?: e.javaClass.simpleName}"
+                val msg = e.message ?: e.javaClass.simpleName
+                _guide.value = ConnectGuide(d.host, d.port, msg.trim().take(200))
             } finally {
                 _busy.value = false
+            }
+        }
+    }
+
+    fun dismissGuide() { _guide.value = null }
+
+    // ---- 对比 ----
+    fun openCompare(device: TargetDevice) {
+        _compareDevice.value = device
+        _compareItems.value = emptyList()
+        _compareSelected.value = emptySet()
+        _compareHint.value = null
+        viewModelScope.launch {
+            _comparing.value = true
+            try {
+                val remote = adb.remotePackages(device.host, device.port)
+                val local = _apps.value.ifEmpty {
+                    withContext(Dispatchers.IO) { scanner.scan(AppFilter.THIRD_PARTY) }
+                }
+                _compareItems.value = DeviceCompare.compare(local, remote)
+            } catch (e: Exception) {
+                _compareHint.value = "对比失败：${e.message ?: e.javaClass.simpleName}"
+                _guide.value = ConnectGuide(device.host, device.port, (e.message ?: "连接失败").take(200))
+            } finally {
+                _comparing.value = false
+            }
+        }
+    }
+
+    fun closeCompare() { _compareDevice.value = null }
+
+    fun toggleCompare(pkg: String) {
+        _compareSelected.value = if (pkg in _compareSelected.value) _compareSelected.value - pkg else _compareSelected.value + pkg
+    }
+
+    fun selectSyncable(items: List<DeviceCompare.CompareItem>) {
+        _compareSelected.value = _compareSelected.value + items
+            .filter { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
+            .map { it.packageName }
+    }
+
+    fun clearCompareSelection() { _compareSelected.value = emptySet() }
+
+    /** 从对比页直接推送选中的项 */
+    fun syncFromCompare() {
+        val device = _compareDevice.value ?: return
+        val pkgs = _compareSelected.value
+        if (pkgs.isEmpty()) { _toast.value = "请先勾选可同步的应用"; return }
+        val targets = _apps.value.filter { it.packageName in pkgs }.map { it }
+        if (targets.isEmpty()) { _toast.value = "选中的应用不在本机列表中"; return }
+
+        viewModelScope.launch {
+            _busy.value = true
+            _progress.value = SyncEngine.Progress(appTotal = targets.size, deviceTotal = 1)
+            try {
+                val records = engine.sync(targets, listOf(device)) { p -> _progress.value = p }
+                store.appendHistory(records)
+                _history.value = store.loadHistory()
+                val ok = records.count { it.success }
+                _toast.value = "同步完成：成功 $ok / ${records.size}"
+                // 刷新对比结果
+                openCompare(device)
+            } catch (e: Exception) {
+                _toast.value = "同步出错：${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                _busy.value = false
+                _progress.value = null
+            }
+        }
+    }
+
+    // ---- 局域网发现 ----
+    fun scanLan() {
+        viewModelScope.launch {
+            _scanningLan.value = true
+            _found.value = emptyList()
+            try {
+                _found.value = LanScanner.scan(getApplication())
+            } finally {
+                _scanningLan.value = false
             }
         }
     }

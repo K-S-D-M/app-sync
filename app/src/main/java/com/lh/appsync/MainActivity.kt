@@ -53,10 +53,20 @@ class MainActivity : ComponentActivity() {
 fun AppRoot(vm: SyncViewModel = viewModel()) {
     val snackbar = remember { SnackbarHostState() }
     val toast by vm.toast.collectAsState()
+    val compareDevice by vm.compareDevice.collectAsState()
+    val guide by vm.guide.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(toast) {
         toast?.let { snackbar.showSnackbar(it); vm.consumeToast() }
+    }
+
+    guide?.let { ConnectGuideDialog(it) { vm.dismissGuide() } }
+
+    val compare = compareDevice
+    if (compare != null) {
+        CompareScreen(vm, compare) { vm.closeCompare() }
+        return
     }
 
     Scaffold(
@@ -157,6 +167,22 @@ fun AppsTab(vm: SyncViewModel) {
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
             ),
         )
+
+        val filter by vm.filter.collectAsState()
+        val scanning by vm.scanning.collectAsState()
+        SingleChoiceSegmentedButtonRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            val labels = listOf("第三方" to AppFilter.THIRD_PARTY, "系统" to AppFilter.SYSTEM, "全部" to AppFilter.ALL)
+            labels.forEachIndexed { i, (label, f) ->
+                SegmentedButton(
+                    selected = filter == f,
+                    onClick = { vm.setFilter(f) },
+                    shape = SegmentedButtonDefaults.itemShape(i, labels.size),
+                ) { Text(label) }
+            }
+        }
+        if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
 
         val filtered = remember(apps, query) {
             apps.filter {
@@ -280,79 +306,110 @@ fun AppRow(app: AppEntry, checked: Boolean, onToggle: () -> Unit) {
 @Composable
 fun DevicesTab(vm: SyncViewModel) {
     val devices by vm.devices.collectAsState()
+    val found by vm.found.collectAsState()
+    val scanningLan by vm.scanningLan.collectAsState()
     val busy by vm.busy.collectAsState()
     var showDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("5555") }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text("已添加设备", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+
         if (devices.isEmpty()) {
-            Card(
-                Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.DevicesOther,
-                        null,
-                        Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text("还没有目标设备", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "目标设备需先开启 ADB：\n电脑执行一次 adb tcpip 5555\n（重启后要重做）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            item {
+                Card(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.DevicesOther, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        Text("还没有目标设备", style = MaterialTheme.typography.titleSmall)
+                        Text("先扫描局域网，或手动添加 IP:5555", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
 
-        devices.forEach { d ->
+        items(devices, key = { it.id }) { d ->
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp),
                 shape = RoundedCornerShape(16.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Default.Smartphone,
-                        null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(d.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text(
-                            if (d.model.isNotBlank()) "${d.model} · Android ${d.androidVersion} · ${d.host}:${d.port}"
-                            else "${d.host}:${d.port}（未测试）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Smartphone, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(d.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (d.model.isNotBlank()) "${d.model} · Android ${d.androidVersion} · ${d.host}:${d.port}"
+                                else "${d.host}:${d.port}（未测试）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { vm.removeDevice(d.id) }) {
+                            Icon(Icons.Default.DeleteOutline, "删除", tint = MaterialTheme.colorScheme.error)
+                        }
                     }
-                    TextButton(onClick = { vm.testDevice(d.id) }, enabled = !busy) { Text("测试") }
-                    IconButton(onClick = { vm.removeDevice(d.id) }) {
-                        Icon(Icons.Default.DeleteOutline, "删除", tint = MaterialTheme.colorScheme.error)
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = { vm.testDevice(d.id) },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) { Text("测试连接") }
+                        Button(
+                            onClick = { vm.openCompare(d) },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) { Text("对比应用") }
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        FilledTonalButton(
-            onClick = { showDialog = true },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(24.dp),
-        ) {
-            Icon(Icons.Default.Add, null)
-            Spacer(Modifier.width(6.dp))
-            Text("添加设备")
+        item {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("局域网发现", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                FilledTonalButton(onClick = { vm.scanLan() }, enabled = !scanningLan, shape = RoundedCornerShape(20.dp)) {
+                    if (scanningLan) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.WifiFind, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (scanningLan) "扫描中…" else "扫描")
+                }
+            }
+        }
+
+        if (found.isNotEmpty()) {
+            items(found, key = { "found-" + it.ip }) { f ->
+                ListItem(
+                    headlineContent = { Text(f.ip + (if (f.isSelf) "（本机）" else ""), fontWeight = FontWeight.Medium) },
+                    supportingContent = { Text("端口 ${f.port}", style = MaterialTheme.typography.bodySmall) },
+                    leadingContent = { Icon(Icons.Default.Devices, null, tint = MaterialTheme.colorScheme.primary) },
+                    trailingContent = {
+                        if (!f.isSelf) TextButton(onClick = { vm.addDeviceFromFound(f) }) { Text("添加") }
+                    },
+                )
+            }
+        } else if (!scanningLan && found.isEmpty()) {
+            item {
+                Text("点“扫描”发现同一 WiFi 下开着 5555 端口的设备", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(12.dp))
+            OutlineButton(onClick = { showDialog = true }, Modifier.fillMaxWidth()) { "手动添加设备" }
+            Spacer(Modifier.height(80.dp))
         }
     }
 
@@ -379,6 +436,13 @@ fun DevicesTab(vm: SyncViewModel) {
             },
             dismissButton = { TextButton({ showDialog = false }) { Text("取消") } },
         )
+    }
+}
+
+@Composable
+fun OutlineButton(onClick: () -> Unit, modifier: Modifier = Modifier, text: () -> String) {
+    OutlinedButton(onClick = onClick, modifier = modifier.height(46.dp), shape = RoundedCornerShape(23.dp)) {
+        Text(text())
     }
 }
 

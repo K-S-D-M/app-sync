@@ -1,0 +1,179 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.lh.appsync
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** 对比页：本机 vs 某台目标设备 */
+@Composable
+fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
+    val items by vm.compareItems.collectAsState()
+    val selected by vm.compareSelected.collectAsState()
+    val comparing by vm.comparing.collectAsState()
+    val hint by vm.compareHint.collectAsState()
+    val busy by vm.busy.collectAsState()
+    val progress by vm.progress.collectAsState()
+
+    val syncable = remember(items) {
+        items.filter { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text("对比 ${device.name}") },
+            navigationIcon = {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回") }
+            },
+        )
+
+        if (comparing) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("正在读取对方应用列表…") }
+            return@Column
+        }
+
+        if (hint != null && items.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(hint ?: "", color = MaterialTheme.colorScheme.error)
+            }
+            return@Column
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("可同步 ${syncable.size} 项", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Text(
+                    "本机更新 ${items.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER }} · " +
+                        "仅本机 ${items.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }} · " +
+                        "对方更新 ${items.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }} · " +
+                        "仅对方 ${items.count { it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(onClick = { vm.selectSyncable(items) }) { Text("全选可同步") }
+            TextButton(onClick = { vm.clearCompareSelection() }) { Text("清空") }
+        }
+
+        if (progress != null) {
+            val p = progress!!
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            Text(
+                "${p.currentApp} → ${p.currentDevice}",
+                Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            items(items, key = { it.packageName }) { it ->
+                val checked = it.packageName in selected
+                val canSync = it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL
+                CompareRow(it, checked, canSync) { if (canSync) vm.toggleCompare(it.packageName) }
+            }
+            item { Spacer(Modifier.height(80.dp)) }
+        }
+
+        Surface(tonalElevation = 3.dp, shadowElevation = 3.dp) {
+            Button(
+                onClick = { vm.syncFromCompare() },
+                enabled = !busy && selected.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(48.dp),
+                shape = RoundedCornerShape(24.dp),
+            ) { Text(if (busy) "同步中…" else "推送 ${selected.size} 项到此设备") }
+        }
+    }
+}
+
+@Composable
+fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boolean, onToggle: () -> Unit) {
+    val (icon, tint, color) = when (item.kind) {
+        DeviceCompare.DiffKind.LOCAL_NEWER -> Triple(Icons.Default.ArrowUpward, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
+        DeviceCompare.DiffKind.ONLY_LOCAL -> Triple(Icons.Default.AddCircleOutline, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
+        DeviceCompare.DiffKind.REMOTE_NEWER -> Triple(Icons.Default.ArrowDownward, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiary)
+        DeviceCompare.DiffKind.ONLY_REMOTE -> Triple(Icons.Default.RemoveCircleOutline, MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
+        DeviceCompare.DiffKind.SAME -> Triple(Icons.Default.Check, MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = canSync, onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(item.icon, size = 40)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                when (item.kind) {
+                    DeviceCompare.DiffKind.LOCAL_NEWER -> "本机 ${item.localVersionName} (${item.localVersionCode}) · 对方 ${item.remoteVersionCode}"
+                    DeviceCompare.DiffKind.REMOTE_NEWER -> "对方 ${item.remoteVersionCode} 更高 · 本机 ${item.localVersionName} (${item.localVersionCode})"
+                    DeviceCompare.DiffKind.ONLY_LOCAL -> "本机 ${item.localVersionName} · 对方未安装"
+                    DeviceCompare.DiffKind.ONLY_REMOTE -> "仅对方已有（版本 ${item.remoteVersionCode}）"
+                    else -> "版本相同 ${item.localVersionName}"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = color,
+            )
+        }
+        if (canSync) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        } else {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(14.dp))
+        }
+    }
+}
+
+/** 连接失败引导（P1）：告诉用户为什么连不上 + 怎么办 */
+@Composable
+fun ConnectGuideDialog(guide: SyncViewModel.ConnectGuide, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.HelpOutline, null) },
+        title = { Text("连不上 ${guide.host}:${guide.port}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("原因：${guide.reason}", style = MaterialTheme.typography.bodySmall)
+                Text("常见原因和解决办法：", style = MaterialTheme.typography.labelLarge)
+                Text("1. 对方手机重启过 → adbd 不再监听端口。需在电脑上重新执行：", style = MaterialTheme.typography.bodySmall)
+                Text("adb tcpip 5555", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                Text("2. 对方型号是 Android 10（如 SP300）→ 没有无线调试配对，只能按上面那条走。", style = MaterialTheme.typography.bodySmall)
+                Text("3. 对方开了开发者选项里的「无线调试」→ 如果它显示的不是 5555，把你看到的端口填进来。", style = MaterialTheme.typography.bodySmall)
+                Text("4. 双方的 WiFi 不在同一个网段 → 确认两台手机连的是同一个热点/WiFi。", style = MaterialTheme.typography.bodySmall)
+                Text("5. 手机上弹出「允许 USB 调试吗？」→ 点允许，再重试。", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
+    )
+}

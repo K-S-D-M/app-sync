@@ -6,22 +6,27 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.LruCache
 
-/** 扫描主设备已安装的应用（默认仅第三方） */
-class AppScanner(private val context: Context) {
+/** 扫描本机已安装应用，支持 系统/三方/全部 筛选 */
+class AppScanner2(private val context: Context) {
 
     private val pm: PackageManager get() = context.packageManager
-    private val iconCache = LruCache<String, android.graphics.drawable.Drawable>(64)
+    private val iconCache = LruCache<String, android.graphics.drawable.Drawable>(128)
 
-    fun scan(includeSystem: Boolean = false): List<AppEntry> {
+    fun scan(filter: AppFilter = AppFilter.THIRD_PARTY): List<AppEntry> {
         val result = mutableListOf<AppEntry>()
         val packages = pm.getInstalledApplications(PackageManager.GET_META_DATA)
         for (info in packages) {
-            val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            if (isSystem && !includeSystem) continue
+            val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
+                (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+            when (filter) {
+                AppFilter.THIRD_PARTY -> if (isSystem) continue
+                AppFilter.SYSTEM -> if (!isSystem) continue
+                AppFilter.ALL -> { }
+            }
 
             val pkgInfo = try {
                 if (Build.VERSION.SDK_INT >= 33) {
-                    pm.getPackageInfo(info.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+                    pm.getPackageInfo(info.packageName, PackageManager.PackageInfoFlags.of(0))
                 } else {
                     pm.getPackageInfo(info.packageName, 0)
                 }
@@ -29,8 +34,6 @@ class AppScanner(private val context: Context) {
 
             val versionName = pkgInfo.versionName ?: ""
             val versionCode = if (Build.VERSION.SDK_INT >= 28) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
-
-            // APK 路径与体积（size 用于 UI 显示）
             val ai = pkgInfo.applicationInfo
             val paths = buildList {
                 ai?.sourceDir?.let { add(it) }
@@ -39,7 +42,6 @@ class AppScanner(private val context: Context) {
             var totalBytes = 0L
             paths.forEach { p -> runCatching { java.io.File(p).length() }.getOrNull()?.let { totalBytes += it } }
 
-            // 图标：优先从缓存取，加载失败不阻塞列表
             val icon = iconCache.get(info.packageName) ?: runCatching { info.loadIcon(pm) }.getOrNull()?.also {
                 iconCache.put(info.packageName, it)
             }

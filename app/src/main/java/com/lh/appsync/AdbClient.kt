@@ -57,6 +57,16 @@ class AdbClient {
             }
         }
 
+
+    /** 拉取设备上全部第三方包 + 版本号（一条命令搞定） */
+    suspend fun remotePackages(host: String, port: Int): Map<String, Long> = withContext(Dispatchers.IO) {
+        val dadb = Dadb.create(host, port, connectTimeout = 8000, socketTimeout = 20000)
+        try {
+            val out = dadb.shell("cmd package list packages -3 --show-versioncode").output
+            DeviceCompare.parseRemotePackages(out)
+        } finally { runCatching { dadb.close() } }
+    }
+
     /** 探活：设备是否可达且 adb 可用 */
     suspend fun ping(host: String, port: Int): Boolean = try {
         connect(host, port); true
