@@ -24,11 +24,19 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Decode signing keystore
+        run: echo "${{ secrets.KEY }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KS_PASS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASS }}
+        run: ./gradlew assembleRelease --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-sync-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: app-sync-release
+          path: app/build/outputs/apk/release/*.apk
