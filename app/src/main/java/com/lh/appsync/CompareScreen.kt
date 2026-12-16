@@ -32,9 +32,14 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
         items.filter { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
     }
 
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text("对比 ${device.name}") },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                scrolledContainerColor = MaterialTheme.colorScheme.background,
+            ),
             navigationIcon = {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回") }
             },
@@ -97,7 +102,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             item { Spacer(Modifier.height(80.dp)) }
         }
 
-        Surface(tonalElevation = 3.dp, shadowElevation = 3.dp) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
             Button(
                 onClick = { vm.syncFromCompare() },
                 enabled = !busy && selected.isNotEmpty(),
@@ -106,6 +111,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             ) { Text(if (busy) "同步中…" else "推送 ${selected.size} 项到此设备") }
         }
     }
+    }
 }
 
 @Composable
@@ -113,7 +119,7 @@ fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boole
     val (icon, tint, color) = when (item.kind) {
         DeviceCompare.DiffKind.LOCAL_NEWER -> Triple(Icons.Default.ArrowUpward, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
         DeviceCompare.DiffKind.ONLY_LOCAL -> Triple(Icons.Default.AddCircleOutline, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
-        DeviceCompare.DiffKind.REMOTE_NEWER -> Triple(Icons.Default.ArrowDownward, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiary)
+        DeviceCompare.DiffKind.REMOTE_NEWER -> Triple(Icons.Default.ArrowDownward, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onSurfaceVariant)
         DeviceCompare.DiffKind.ONLY_REMOTE -> Triple(Icons.Default.RemoveCircleOutline, MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
         DeviceCompare.DiffKind.SAME -> Triple(Icons.Default.Check, MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
     }

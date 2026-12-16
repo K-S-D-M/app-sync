@@ -3,8 +3,10 @@
 package com.lh.appsync
 
 import android.os.Bundle
+
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +42,7 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             val vm: SyncViewModel = viewModel()
@@ -93,18 +96,27 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         return
     }
 
+    val scheme = MaterialTheme.colorScheme
     Scaffold(
+        containerColor = scheme.background,
+        contentColor = scheme.onBackground,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("应用同步", fontWeight = FontWeight.SemiBold) },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = scheme.background,
+                    scrolledContainerColor = scheme.background,
+                    titleContentColor = scheme.onBackground,
+                    actionIconContentColor = scheme.onSurfaceVariant,
+                ),
                 actions = {
                     IconButton(onClick = { tab = 3 }) { Icon(Icons.Default.Settings, "设置") }
                 },
             )
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = scheme.surfaceContainer, tonalElevation = 0.dp) {
                 NavigationBarItem(
                     selected = tab == 0,
                     onClick = { tab = 0 },
@@ -233,7 +245,7 @@ fun AppsTab(vm: SyncViewModel) {
             val p = progress!!
             Card(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Column(Modifier.padding(12.dp)) {
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
@@ -266,8 +278,9 @@ fun AppsTab(vm: SyncViewModel) {
         }
 
         Surface(
-            tonalElevation = 3.dp,
-            shadowElevation = 3.dp,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Button(
                 onClick = { vm.startSync() },
@@ -348,7 +361,7 @@ fun DevicesTab(vm: SyncViewModel) {
             item {
                 Card(
                     Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 ) {
                     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.DevicesOther, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -364,6 +377,7 @@ fun DevicesTab(vm: SyncViewModel) {
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp),
                 shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -560,7 +574,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("外观", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(8.dp))
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.padding(4.dp)) {
                 ThemeMode.values().forEach { m ->
                     Row(
@@ -595,7 +609,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         Text("关于", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(8.dp))
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.padding(16.dp)) {
                 Text("应用同步 AppSync", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
@@ -605,7 +619,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("v1.1.0", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("v1.4.3", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

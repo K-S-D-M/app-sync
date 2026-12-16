@@ -9,6 +9,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -53,11 +54,11 @@ fun QrScanScreen(onScanned: (String) -> Unit, onBack: () -> Unit) {
             Text("需要相机权限才能扫码", Modifier.align(Alignment.Center))
         }
         Row(
-            Modifier.fillMaxWidth().padding(12.dp).align(Alignment.TopCenter),
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)).padding(12.dp).align(Alignment.TopCenter),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回") }
-            Text("扫描「无线调试配对二维码」", style = MaterialTheme.typography.titleMedium)
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回", tint = MaterialTheme.colorScheme.onSurface) }
+            Text("扫描「无线调试配对二维码」", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
