@@ -1,9 +1,9 @@
 package com.lh.appsync
 
 import android.content.Context
-import dadb.InstallResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -45,8 +45,9 @@ class SyncEngine(
                 ApkExtractor.extract(context, app.packageName)
             } catch (e: Exception) {
                 devices.forEach { d ->
-                    statuses[app.packageName]!![d.id] = DeviceInstallStatus(d.id, InstallState.FAILED, "提取 APK 失败: ${e.message}")
-                    records.add(record(app, d, false, "提取 APK 失败: ${e.message}"))
+                    val msg = "提取 APK 失败: ${e.message ?: e.javaClass.simpleName}"
+                    statuses[app.packageName]!![d.id] = DeviceInstallStatus(d.id, InstallState.FAILED, msg)
+                    records.add(record(app, d, false, msg))
                 }
                 onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", statuses))
                 return@forEachIndexed
@@ -59,9 +60,11 @@ class SyncEngine(
                 var ok = false
                 var msg: String
                 try {
-                    val res: InstallResult = adb.install(device.host, device.port, extracted.apkFiles)
-                    ok = res is InstallResult.Success
-                    msg = if (ok) "安装成功" else (res as? InstallResult.Failure)?.reason ?: "安装失败"
+                    adb.install(device.host, device.port, extracted.apkFiles)
+                    ok = true
+                    msg = "安装成功"
+                } catch (e: IOException) {
+                    msg = e.message ?: "安装失败"
                 } catch (e: Exception) {
                     msg = "连接失败: ${e.message ?: e.javaClass.simpleName}"
                 }
