@@ -417,10 +417,20 @@ fun DevicesTab(vm: SyncViewModel) {
                     Text(if (scanningLan) "扫描中…" else "扫描")
                 }
             }
+            val scanPorts by vm.scanPorts.collectAsState()
+            OutlinedTextField(
+                value = scanPorts,
+                onValueChange = { vm.setScanPorts(it) },
+                label = { Text("扫描端口（默认 5555，可填多个：5555,37xxx 或 5000-5010）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                shape = RoundedCornerShape(12.dp),
+                textStyle = MaterialTheme.typography.bodySmall,
+            )
         }
 
         if (found.isNotEmpty()) {
-            items(found, key = { "found-" + it.ip }) { f ->
+            items(found, key = { "found-" + it.ip + ":" + it.port }) { f ->
                 ListItem(
                     headlineContent = { Text(f.ip + (if (f.isSelf) "（本机）" else ""), fontWeight = FontWeight.Medium) },
                     supportingContent = { Text("端口 ${f.port}", style = MaterialTheme.typography.bodySmall) },

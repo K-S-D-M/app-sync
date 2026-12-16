@@ -243,12 +243,35 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- 局域网发现 ----
+    private val _scanPorts = MutableStateFlow("5555")
+    val scanPorts: StateFlow<String> = _scanPorts.asStateFlow()
+
+    fun setScanPorts(text: String) { _scanPorts.value = text }
+
+    /** 解析端口输入：逗号/空格分隔，支持范围（如 5555,5000-5010） */
+    fun parsePorts(text: String): List<Int> {
+        val out = mutableListOf<Int>()
+        text.split(',', ' ', '，', ';', '\n').forEach { part ->
+            val t = part.trim()
+            if (t.isEmpty()) return@forEach
+            if (t.contains('-')) {
+                val (a, b) = t.split('-', limit = 2).map { it.trim().toIntOrNull() }
+                if (a != null && b != null && a <= b && b - a <= 1000) out.addAll(a..b)
+            } else {
+                t.toIntOrNull()?.let { if (it in 1..65535) out.add(it) }
+            }
+        }
+        return out.distinct().sorted()
+    }
+
     fun scanLan() {
+        val ports = parsePorts(_scanPorts.value).ifEmpty { listOf(5555) }
         viewModelScope.launch {
             _scanningLan.value = true
             _found.value = emptyList()
             try {
-                _found.value = LanScanner.scan(getApplication())
+                _found.value = LanScanner.scan(getApplication(), ports)
+                if (_found.value.isEmpty()) _toast.value = "没找到，检查端口是否正确（已扫 ${ports.joinToString(",")}）"
             } finally {
                 _scanningLan.value = false
             }

@@ -10,8 +10,8 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * 局域网发现：扫描当前网段里开着 5555 的设备。
- * 只需 /24 段（Android 手机默认子网掩码就是 /24）。
+ * 局域网发现：扫当前 /24 网段里开着指定 TCP 端口的设备。
+ * 默认扫 5555（adb tcpip 端口），也可以指定无线调试的高位端口。
  */
 object LanScanner {
 
@@ -30,31 +30,38 @@ object LanScanner {
         return "${ip and 0xff}.${(ip shr 8) and 0xff}.${(ip shr 16) and 0xff}.${(ip shr 24) and 0xff}"
     }
 
-    /** 扫 /24：只探 TCP 5555，超时 350ms，线程池 64 并行 */
-    suspend fun scan(context: Context, timeoutMs: Int = 350): List<FoundDevice> = withContext(Dispatchers.IO) {
+    suspend fun scan(
+        context: Context,
+        ports: List<Int> = listOf(5555),
+        timeoutMs: Int = 350,
+    ): List<FoundDevice> = withContext(Dispatchers.IO) {
         val me = localIp(context) ?: return@withContext emptyList()
         val prefix = me.substringBeforeLast('.')
+        val cleanPorts = ports.filter { it in 1..65535 }.distinct().ifEmpty { listOf(5555) }
         val found = ConcurrentLinkedQueue<FoundDevice>()
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(64)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(96)
         try {
-            val latch = java.util.concurrent.CountDownLatch(254)
-            for (i in 1..254) {
-                pool.execute {
-                    val ip = "$prefix.$i"
-                    try {
-                        Socket().use { s ->
-                            s.soTimeout = timeoutMs
-                            s.connect(InetSocketAddress(InetAddress.getByName(ip), 5555), timeoutMs)
-                            found.add(FoundDevice(ip, 5555, ip == me))
-                        }
-                    } catch (_: Exception) { }
-                    finally { latch.countDown() }
+            val total = 254 * cleanPorts.size
+            val latch = java.util.concurrent.CountDownLatch(total)
+            for (ipSuffix in 1..254) {
+                val ip = "$prefix.$ipSuffix"
+                for (p in cleanPorts) {
+                    pool.execute {
+                        try {
+                            Socket().use { s ->
+                                s.soTimeout = timeoutMs
+                                s.connect(InetSocketAddress(InetAddress.getByName(ip), p), timeoutMs)
+                                found.add(FoundDevice(ip, p, ip == me))
+                            }
+                        } catch (_: Exception) { }
+                        finally { latch.countDown() }
+                    }
                 }
             }
             latch.await()
         } finally {
             pool.shutdownNow()
         }
-        found.sortedBy { it.ip }
+        found.sortedWith(compareBy({ it.ip }, { it.port }))
     }
 }
