@@ -3,6 +3,7 @@
 package com.lh.appsync
 
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -160,6 +161,8 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
             }
         },
     ) { pad ->
+        // 底部 tab 不退出 App：非首页时按系统返回键回到首页
+        BackHandler(enabled = tab != 0) { tab = 0 }
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
                 0 -> AppsTab(vm)
