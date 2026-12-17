@@ -64,6 +64,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _compareHint = MutableStateFlow<String?>(null)
     val compareHint: StateFlow<String?> = _compareHint.asStateFlow()
 
+    /** 反向拉取（对方更新/仅对方有）：待拉取时记住设备信息，便于写入历史 */
+    private var pullDevice: TargetDevice? = null
+
     // ---- 局域网发现 ----
     private val _found = MutableStateFlow<List<LanScanner.FoundDevice>>(emptyList())
     val found: StateFlow<List<LanScanner.FoundDevice>> = _found.asStateFlow()
@@ -98,6 +101,47 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _history.value = store.loadHistory()
         }
         refreshApps(rescan = true)
+        viewModelScope.launch {
+            InstallResultBus.event.collect { ev ->
+                if (ev != null) onLocalInstallResult(ev)
+            }
+        }
+    }
+
+    /** 本机安装器结果（反向拉取时由系统弹窗确认后回调） */
+    private fun onLocalInstallResult(ev: InstallResultBus.Event) {
+        InstallResultBus.consume()
+        val dev = pullDevice ?: return
+        val ok = ev.status == android.content.pm.PackageInstaller.STATUS_SUCCESS
+        val msg = if (ok) "从对方拉取安装成功" else InstallFailures.shortText(ev.message).ifBlank { "安装失败（状态 ${ev.status}）" }
+        val local = _apps.value.firstOrNull { it.packageName == ev.packageName }
+        val rec = SyncRecord(
+            id = java.util.UUID.randomUUID().toString(),
+            timestamp = System.currentTimeMillis(),
+            deviceId = dev.id, deviceName = dev.name,
+            packageName = ev.packageName, appLabel = local?.label ?: ev.packageName,
+            versionName = local?.versionName ?: "", versionCode = local?.versionCode ?: 0L,
+            success = ok, message = msg,
+        )
+        viewModelScope.launch {
+            store.appendHistory(listOf(rec))
+            _history.value = store.loadHistory()
+            _toast.value = if (ok) "已从对方安装 ${local?.label ?: ev.packageName}" else "${local?.label ?: ev.packageName}：$msg"
+            if (ok) refreshApps(rescan = false)
+            pullDevice?.let { openCompare(it) }
+        }
+        if (!ok) {
+            _failureNotice.value = SyncEngine.FailureNotice(
+                appLabel = local?.label ?: ev.packageName, packageName = ev.packageName,
+                deviceName = dev.name, rawMessage = ev.message,
+                info = InstallFailures.classify(ev.message).let {
+                    if (it.kind == InstallFailures.Kind.OTHER)
+                        InstallFailures.Info(InstallFailures.Kind.OTHER, "拉取安装失败", ev.message.ifBlank { "系统安装器返回失败" })
+                    else it
+                },
+            )
+            SystemNotifier.notifyFailure(getApplication(), "拉取安装失败", ev.packageName, ev.message)
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -210,9 +254,17 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _compareSelected.value = if (pkg in _compareSelected.value) _compareSelected.value - pkg else _compareSelected.value + pkg
     }
 
+    /** 一键：本机可推的（本机更新/仅本机有），不含反向 */
     fun selectSyncable(items: List<DeviceCompare.CompareItem>) {
         _compareSelected.value = _compareSelected.value + items
             .filter { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
+            .map { it.packageName }
+    }
+
+    /** 一键：反向可拉的（对方更新/仅对方有） */
+    fun selectPullable(items: List<DeviceCompare.CompareItem>) {
+        _compareSelected.value = _compareSelected.value + items
+            .filter { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }
             .map { it.packageName }
     }
 
@@ -225,36 +277,73 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearCompareSelection() { _compareSelected.value = emptySet() }
 
-    /** 从对比页直接推送选中的项 */
+    /** 从对比页执行：本机新的推过去，对方新的拉回来 */
     fun syncFromCompare() {
         val device = _compareDevice.value ?: return
         val pkgs = _compareSelected.value
-        if (pkgs.isEmpty()) { _toast.value = "请先勾选可同步的应用"; return }
-        val targets = _apps.value.filter { it.packageName in pkgs }.map { it }
-        if (targets.isEmpty()) { _toast.value = "选中的应用不在本机列表中"; return }
+        if (pkgs.isEmpty()) { _toast.value = "请先勾选项目"; return }
+
+        val items = _compareItems.value
+        val pushPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL) } }
+        val pullPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) } }
+        val targets = _apps.value.filter { it.packageName in pushPkgs }.map { it }
+        if (targets.isEmpty() && pullPkgs.isEmpty()) { _toast.value = "选中的项不可同步"; return }
 
         viewModelScope.launch {
             _busy.value = true
-            _progress.value = SyncEngine.Progress(appTotal = targets.size, deviceTotal = 1)
             try {
-                val failures = mutableListOf<SyncEngine.FailureNotice>()
-                val records = engine.sync(targets, listOf(device), onProgress = { p -> _progress.value = p }) { f ->
-                    failures.add(f)
-                    _failureNotice.value = f
-                    SystemNotifier.notifyFailure(getApplication(), f.info.title, "${f.appLabel} → ${f.deviceName}", f.info.detail)
+                if (targets.isNotEmpty()) {
+                    _progress.value = SyncEngine.Progress(appTotal = targets.size, deviceTotal = 1)
+                    val records = engine.sync(targets, listOf(device), onProgress = { p -> _progress.value = p }) { f ->
+                        _failureNotice.value = f
+                        SystemNotifier.notifyFailure(getApplication(), f.info.title, "${f.appLabel} → ${f.deviceName}", f.info.detail)
+                    }
+                    store.appendHistory(records)
+                    _history.value = store.loadHistory()
+                    val ok = records.count { it.success }
+                    if (pullPkgs.isEmpty()) _toast.value = "同步完成：成功 $ok / ${records.size}"
+                    else _toast.value = "已推送：成功 $ok / ${records.size}，接着拉取 ${pullPkgs.size} 项…"
                 }
-                store.appendHistory(records)
-                _history.value = store.loadHistory()
-                val ok = records.count { it.success }
-                _toast.value = "同步完成：成功 $ok / ${records.size}"
-                // 刷新对比结果
-                openCompare(device)
+                _progress.value = null
+                if (pullPkgs.isNotEmpty()) pullFromDevice(device, pullPkgs)
+                if (pullPkgs.isEmpty()) openCompare(device)
             } catch (e: Exception) {
                 _toast.value = "同步出错：${e.message ?: e.javaClass.simpleName}"
             } finally {
                 _busy.value = false
                 _progress.value = null
             }
+        }
+    }
+
+    /** 反向拉取：从对方手机 pm path → pull APK 到缓存 → 提交本机安装器（系统弹窗确认） */
+    private suspend fun pullFromDevice(device: TargetDevice, pkgs: List<String>) {
+        pullDevice = device
+        val ctx = getApplication<Application>()
+        var submitted = 0
+        pkgs.forEach { pkg ->
+            try {
+                val paths = adb.remoteApkPaths(device.host, device.port, pkg)
+                if (paths.isEmpty()) {
+                    _toast.value = "对方设备找不到 ${pkg} 的 APK"
+                    return@forEach
+                }
+                val dir = java.io.File(ctx.cacheDir, "pull/${pkg.replace('/', '_')}")
+                dir.deleteRecursively()
+                val files = adb.pullApks(device.host, device.port, paths, dir)
+                LocalInstaller.install(ctx, pkg, files)
+                submitted++
+            } catch (e: Exception) {
+                val msg = e.message ?: e.javaClass.simpleName
+                _failureNotice.value = SyncEngine.FailureNotice(
+                    appLabel = pkg, packageName = pkg, deviceName = device.name,
+                    rawMessage = msg, info = InstallFailures.Info(InstallFailures.Kind.CONNECTION, "拉取失败", msg.take(160)),
+                )
+                SystemNotifier.notifyFailure(ctx, "拉取失败", "$pkg ← ${device.name}", msg.take(160))
+            }
+        }
+        if (submitted > 0) {
+            _toast.value = "已提交系统安装 $submitted 项，请在弹窗中点「安装」"
         }
     }
 

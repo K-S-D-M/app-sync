@@ -1,6 +1,7 @@
 package com.lh.appsync
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,6 +47,8 @@ fun QrScanScreen(onScanned: (String) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         if (!hasPerm) launcher.launch(Manifest.permission.CAMERA)
     }
+
+    BackHandler(enabled = true) { onBack() }
 
     Box(Modifier.fillMaxSize()) {
         if (hasPerm) {

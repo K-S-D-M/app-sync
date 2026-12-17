@@ -2,6 +2,7 @@
 
 package com.lh.appsync
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -30,9 +31,21 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
     val busy by vm.busy.collectAsState()
     val progress by vm.progress.collectAsState()
 
-    val syncable = remember(items) {
+    val pushable = remember(items) {
         items.filter { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
     }
+    val pullable = remember(items) {
+        items.filter { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }
+    }
+    val pushSelected = remember(selected, items) {
+        selected.count { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL) } }
+    }
+    val pullSelected = remember(selected, items) {
+        selected.count { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) } }
+    }
+
+    // 系统返回键：回到主界面，而不是直接退出 App
+    BackHandler(enabled = true) { onBack() }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(Modifier.fillMaxSize()) {
@@ -65,7 +78,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("可同步 ${syncable.size} 项", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Text("可同步 ${pushable.size + pullable.size} 项（推送 ${pushable.size} · 拉回 ${pullable.size}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Text(
                     "本机更新 ${items.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER }} · " +
                         "仅本机 ${items.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }} · " +
@@ -86,8 +99,8 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AssistChip(
-                onClick = { vm.selectSyncable(items) },
-                label = { Text("一键全选可同步 ${syncable.size}") },
+                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.LOCAL_NEWER, DeviceCompare.DiffKind.ONLY_LOCAL, DeviceCompare.DiffKind.REMOTE_NEWER, DeviceCompare.DiffKind.ONLY_REMOTE)) },
+                label = { Text("一键全选可同步 ${pushable.size + pullable.size}") },
                 leadingIcon = { Icon(Icons.Default.DoneAll, null, Modifier.size(16.dp)) },
             )
             AssistChip(
@@ -101,9 +114,14 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
             )
             AssistChip(
-                onClick = { },
-                enabled = false,
-                label = { Text("对方更新 ${items.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }} 不能推") },
+                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.REMOTE_NEWER)) },
+                label = { Text("对方更新 拉回 ${items.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }}") },
+                leadingIcon = { Icon(Icons.Default.ArrowDownward, null, Modifier.size(16.dp)) },
+            )
+            AssistChip(
+                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.ONLY_REMOTE)) },
+                label = { Text("仅对方独有 ${items.count { it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }}") },
+                leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
             )
             TextButton(onClick = { vm.clearCompareSelection() }) { Text("清空") }
         }
@@ -121,7 +139,8 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(items, key = { it.packageName }) { it ->
                 val checked = it.packageName in selected
-                val canSync = it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL
+                val canSync = it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL ||
+                    it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE
                 CompareRow(it, checked, canSync) { if (canSync) vm.toggleCompare(it.packageName) }
             }
             item { Spacer(Modifier.height(80.dp)) }
@@ -133,7 +152,15 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 enabled = !busy && selected.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(48.dp),
                 shape = RoundedCornerShape(24.dp),
-            ) { Text(if (busy) "同步中…" else "推送 ${selected.size} 项到此设备") }
+            ) {
+                val label = buildString {
+                    if (pushSelected > 0) append("推送 $pushSelected 项")
+                    if (pushSelected > 0 && pullSelected > 0) append(" + ")
+                    if (pullSelected > 0) append("拉回 $pullSelected 项")
+                    if (pushSelected == 0 && pullSelected == 0) append("同步")
+                }
+                Text(if (busy) "同步中…" else label)
+            }
         }
     }
     }
@@ -144,8 +171,8 @@ fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boole
     val (icon, tint, color) = when (item.kind) {
         DeviceCompare.DiffKind.LOCAL_NEWER -> Triple(Icons.Default.ArrowUpward, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
         DeviceCompare.DiffKind.ONLY_LOCAL -> Triple(Icons.Default.AddCircleOutline, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
-        DeviceCompare.DiffKind.REMOTE_NEWER -> Triple(Icons.Default.ArrowDownward, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onSurfaceVariant)
-        DeviceCompare.DiffKind.ONLY_REMOTE -> Triple(Icons.Default.RemoveCircleOutline, MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
+        DeviceCompare.DiffKind.REMOTE_NEWER -> Triple(Icons.Default.ArrowDownward, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiary)
+        DeviceCompare.DiffKind.ONLY_REMOTE -> Triple(Icons.Default.AddCircleOutline, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiary)
         DeviceCompare.DiffKind.SAME -> Triple(Icons.Default.Check, MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
     }
     Row(
@@ -166,9 +193,9 @@ fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boole
             Text(
                 when (item.kind) {
                     DeviceCompare.DiffKind.LOCAL_NEWER -> "本机 ${item.localVersionName} (${item.localVersionCode}) · 对方 ${item.remoteVersionCode}"
-                    DeviceCompare.DiffKind.REMOTE_NEWER -> "对方 ${item.remoteVersionCode} 更高 · 本机 ${item.localVersionName} (${item.localVersionCode})"
+                    DeviceCompare.DiffKind.REMOTE_NEWER -> "对方版本 ${item.remoteVersionCode} 更高 · 本机 ${item.localVersionName} (${item.localVersionCode}) · 勾选可拉回本机"
                     DeviceCompare.DiffKind.ONLY_LOCAL -> "本机 ${item.localVersionName} · 对方未安装"
-                    DeviceCompare.DiffKind.ONLY_REMOTE -> "仅对方已有（版本 ${item.remoteVersionCode}）"
+                    DeviceCompare.DiffKind.ONLY_REMOTE -> "仅对方已有（版本 ${item.remoteVersionCode}）· 勾选可拉回本机"
                     else -> "版本相同 ${item.localVersionName}"
                 },
                 style = MaterialTheme.typography.bodySmall,

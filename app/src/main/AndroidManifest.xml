@@ -28,5 +28,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 本机安装器（反向拉取）结果回调 -->
+        <receiver
+            android:name=".InstallResultReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.lh.appsync.INSTALL_RESULT" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -72,6 +72,34 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         } finally { runCatching { dadb.close() } }
     }
 
+    /** 查询对方某包在设备上的 APK 路径（base.apk + split APKs），一条命令 */
+    suspend fun remoteApkPaths(host: String, port: Int, packageName: String): List<String> = withContext(Dispatchers.IO) {
+        val dadb = make(host, port, 8000, 20000)
+        try {
+            val out = dadb.shell("pm path $packageName").output
+            out.lineSequence().map { it.trim() }.filter { it.startsWith("package:") }
+                .map { it.removePrefix("package:").trim() }.filter { it.isNotEmpty() }.toList()
+        } finally { runCatching { dadb.close() } }
+    }
+
+    /** 从对方设备把 APK 文件逐个拉回来；返回本地文件（按 remotePaths 顺序） */
+    suspend fun pullApks(host: String, port: Int, remotePaths: List<String>, localDir: java.io.File): List<java.io.File> =
+        withContext(Dispatchers.IO) {
+            if (remotePaths.isEmpty()) throw java.io.IOException("对方设备上找不到该应用的 APK")
+            localDir.mkdirs()
+            val dadb = make(host, port, 8000, 180000)
+            try {
+                remotePaths.mapIndexed { i, rp ->
+                    val name = rp.substringAfterLast('/').ifBlank { "apk_$i.apk" }
+                    // 多个文件同名（如 base.apk）时加序号避免覆盖
+                    val local = java.io.File(localDir, if (i == 0) name else "${i}_$name")
+                    dadb.pull(local, rp)
+                    if (!local.exists() || local.length() == 0L) throw java.io.IOException("拉取失败：$rp")
+                    local
+                }
+            } finally { runCatching { dadb.close() } }
+        }
+
     /** 探活：设备是否可达且 adb 可用 */
     suspend fun ping(host: String, port: Int): Boolean = try {
         connect(host, port); true
