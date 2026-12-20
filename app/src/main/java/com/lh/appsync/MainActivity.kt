@@ -15,6 +15,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +71,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
 
     guide?.let { ConnectGuideDialog(it) { vm.dismissGuide() } }
     val failure by vm.failureNotice.collectAsState()
+    val busyGlobal by vm.busy.collectAsState()
     failure?.let { f ->
         AlertDialog(
             onDismissRequest = { vm.dismissFailureNotice() },
@@ -88,7 +90,18 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { vm.dismissFailureNotice() }) { Text("知道了") } },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
+                        Button(
+                            onClick = { vm.resolveConflictAndInstall(f) },
+                            enabled = !busyGlobal,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        ) { Text("卸载对方并重装") }
+                    }
+                    TextButton(onClick = { vm.dismissFailureNotice() }) { Text("知道了") }
+                }
+            },
         )
     }
     pairMessage?.let { msg ->
@@ -210,6 +223,10 @@ fun AppsTab(vm: SyncViewModel) {
     val progress by vm.progress.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
 
+    val devices by vm.devices.collectAsState()
+    val enabledDevices = remember(devices) { devices.filter { it.enabled } }
+    val selectedDeviceIds by vm.selectedDeviceIds.collectAsState()
+
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = query,
@@ -243,6 +260,28 @@ fun AppsTab(vm: SyncViewModel) {
                 ) { Text(label) }
             }
         }
+        // 发送到哪些设备（不选 = 所有已启用设备）
+        if (enabledDevices.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("发送到", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                enabledDevices.forEach { d ->
+                    FilterChip(
+                        selected = d.id in selectedDeviceIds,
+                        onClick = { vm.toggleDeviceSelected(d.id) },
+                        label = { Text(d.name) },
+                    )
+                }
+                if (selectedDeviceIds.isNotEmpty()) {
+                    TextButton(onClick = { vm.clearDeviceSelection() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("全部") }
+                }
+            }
+        }
+
         if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
 
         val filtered = remember(apps, query) {
@@ -307,21 +346,40 @@ fun AppsTab(vm: SyncViewModel) {
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            Button(
-                onClick = { vm.startSync() },
-                enabled = !busy && selected.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(48.dp),
-                shape = RoundedCornerShape(24.dp),
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (busy) {
-                    CircularProgressIndicator(
-                        Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                Button(
+                    onClick = { vm.startSync() },
+                    enabled = !busy && selected.isNotEmpty(),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(24.dp),
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(
+                            Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    val picked = selectedDeviceIds.size
+                    Text(
+                        if (busy) "同步中…"
+                        else if (picked == 0) "开始同步（${selected.size}）"
+                        else "开始同步（${selected.size} → ${picked} 台）",
                     )
-                    Spacer(Modifier.width(8.dp))
                 }
-                Text(if (busy) "同步中…" else "开始同步（${selected.size}）")
+                if (busy) {
+                    OutlinedButton(
+                        onClick = { vm.stopSync() },
+                        modifier = Modifier.height(48.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("停止") }
+                }
             }
         }
     }

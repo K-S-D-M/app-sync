@@ -30,6 +30,7 @@ class SyncEngine(
     data class FailureNotice(
         val appLabel: String,
         val packageName: String,
+        val deviceId: String,
         val deviceName: String,
         val rawMessage: String,
         val info: InstallFailures.Info,
@@ -39,12 +40,24 @@ class SyncEngine(
     fun needsNotice(kind: InstallFailures.Kind): Boolean =
         kind != InstallFailures.Kind.CONNECTION && kind != InstallFailures.Kind.OTHER
 
+    /** 停止标记：onProgress 里收到停止后可抛出取消 */
+    @Volatile
+    private var stopRequested = false
+
+    fun requestStop() { stopRequested = true }
+    fun clearStop() { stopRequested = false }
+    fun isStopRequested(): Boolean = stopRequested
+
     suspend fun sync(
         apps: List<AppEntry>,
         devices: List<TargetDevice>,
         onProgress: (Progress) -> Unit = {},
         onFailure: (FailureNotice) -> Unit = {},
     ): List<SyncRecord> = withContext(Dispatchers.IO) {
+        stopRequested = false
+        fun checkStop() {
+            if (stopRequested) throw kotlinx.coroutines.CancellationException("已停止同步")
+        }
         val records = mutableListOf<SyncRecord>()
         val statuses = mutableMapOf<String, MutableMap<String, DeviceInstallStatus>>()
         apps.forEach { app ->
@@ -52,7 +65,7 @@ class SyncEngine(
         }
 
         apps.forEachIndexed { ai, app ->
-            onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", statuses))
+            onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", statuses)); checkStop()
 
             // 1. 拷 APK（split 全拷）
             val extracted = try {
@@ -63,13 +76,13 @@ class SyncEngine(
                     statuses[app.packageName]!![d.id] = DeviceInstallStatus(d.id, InstallState.FAILED, msg)
                     records.add(record(app, d, false, msg))
                 }
-                onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", statuses))
+                onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", statuses)); checkStop()
                 return@forEachIndexed
             }
 
             // 2. 逐设备安装
             devices.forEachIndexed { di, device ->
-                onProgress(Progress(ai, apps.size, di, devices.size, app.label, device.name, statuses))
+                onProgress(Progress(ai, apps.size, di, devices.size, app.label, device.name, statuses)); checkStop()
 
                 var ok = false
                 var msg: String
@@ -89,9 +102,12 @@ class SyncEngine(
                     val info = InstallFailures.classify(raw)
                     if (needsNotice(info.kind)) {
                         android.util.Log.w("AppSync", "notice ${app.packageName} -> ${device.name}: ${info.title}")
+                        if (info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
+                            ConflictRegistry.put(app.packageName, device.id)
+                        }
                         onFailure(
                             FailureNotice(
-                                appLabel = app.label, packageName = app.packageName,
+                                appLabel = app.label, packageName = app.packageName, deviceId = device.id,
                                 deviceName = device.name, rawMessage = raw.orEmpty(), info = info,
                             )
                         )
@@ -104,7 +120,7 @@ class SyncEngine(
                     msg,
                 )
                 records.add(record(app, device, ok, msg))
-                onProgress(Progress(ai, apps.size, di, devices.size, app.label, device.name, statuses))
+                onProgress(Progress(ai, apps.size, di, devices.size, app.label, device.name, statuses)); checkStop()
             }
         }
         onProgress(Progress(apps.size, apps.size, devices.size, devices.size, "", "", statuses, finished = true))

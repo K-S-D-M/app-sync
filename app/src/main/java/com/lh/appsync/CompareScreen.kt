@@ -150,19 +150,33 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
         }
 
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-            Button(
-                onClick = { vm.syncFromCompare() },
-                enabled = !busy && selected.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(48.dp),
-                shape = RoundedCornerShape(24.dp),
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val label = buildString {
-                    if (pushSelected > 0) append("推送 $pushSelected 项")
-                    if (pushSelected > 0 && pullSelected > 0) append(" + ")
-                    if (pullSelected > 0) append("拉回 $pullSelected 项")
-                    if (pushSelected == 0 && pullSelected == 0) append("同步")
+                Button(
+                    onClick = { vm.syncFromCompare() },
+                    enabled = !busy && selected.isNotEmpty(),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(24.dp),
+                ) {
+                    val label = buildString {
+                        if (pushSelected > 0) append("推送 $pushSelected 项")
+                        if (pushSelected > 0 && pullSelected > 0) append(" + ")
+                        if (pullSelected > 0) append("拉回 $pullSelected 项")
+                        if (pushSelected == 0 && pullSelected == 0) append("同步")
+                    }
+                    Text(if (busy) "同步中…" else label)
                 }
-                Text(if (busy) "同步中…" else label)
+                if (busy) {
+                    OutlinedButton(
+                        onClick = { vm.stopSync() },
+                        modifier = Modifier.height(48.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("停止") }
+                }
             }
         }
     }

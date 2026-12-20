@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -44,6 +46,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    /** 当前同步/拉取任务句柄，用于停止 */
+    private var syncJob: Job? = null
+
+    /** 首页「发送到」要推送的设备ID集合；空 = 所有已启用设备 */
+    private val _selectedDeviceIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedDeviceIds: StateFlow<Set<String>> = _selectedDeviceIds.asStateFlow()
 
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
@@ -135,7 +144,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!ok) {
             _failureNotice.value = SyncEngine.FailureNotice(
-                appLabel = local?.label ?: ev.packageName, packageName = ev.packageName,
+                appLabel = local?.label ?: ev.packageName, packageName = ev.packageName, deviceId = dev.id,
                 deviceName = dev.name, rawMessage = ev.message,
                 info = InstallFailures.classify(ev.message).let {
                     if (it.kind == InstallFailures.Kind.OTHER)
@@ -340,7 +349,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
                 _failureNotice.value = SyncEngine.FailureNotice(
-                    appLabel = pkg, packageName = pkg, deviceName = device.name,
+                    appLabel = pkg, packageName = pkg, deviceId = device.id, deviceName = device.name,
                     rawMessage = msg, info = InstallFailures.Info(InstallFailures.Kind.CONNECTION, "拉取失败", msg.take(160)),
                 )
                 SystemNotifier.notifyFailure(ctx, "拉取失败", "$pkg ← ${device.name}", msg.take(160))
@@ -387,13 +396,28 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun toggleDeviceSelected(id: String) {
+        _selectedDeviceIds.value = if (id in _selectedDeviceIds.value) _selectedDeviceIds.value - id else _selectedDeviceIds.value + id
+    }
+
+    fun selectAllDevices(ids: List<String>) { _selectedDeviceIds.value = _selectedDeviceIds.value + ids }
+
+    fun clearDeviceSelection() { _selectedDeviceIds.value = emptySet() }
+
+    /** 当前要推送的设备：如果勾了“发送到”就只推这些，否则所有已启用设备 */
+    fun targetDevices(): List<TargetDevice> {
+        val enabled = _devices.value.filter { it.enabled }
+        val picked = _selectedDeviceIds.value
+        return if (picked.isEmpty()) enabled else enabled.filter { it.id in picked }
+    }
+
     fun startSync() {
         val targets = _apps.value.filter { it.packageName in _selected.value }
-        val devices = _devices.value.filter { it.enabled }
+        val devices = targetDevices()
         if (targets.isEmpty()) { _toast.value = "请先选择要同步的应用"; return }
-        if (devices.isEmpty()) { _toast.value = "请先添加目标设备"; return }
+        if (devices.isEmpty()) { _toast.value = if (_devices.value.isEmpty()) "请先添加目标设备" else "未选择目标设备"; return }
 
-        viewModelScope.launch {
+        syncJob = viewModelScope.launch {
             _busy.value = true
             _progress.value = SyncEngine.Progress(appTotal = targets.size, deviceTotal = devices.size)
             try {
@@ -405,11 +429,78 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 _history.value = store.loadHistory()
                 val ok = records.count { it.success }
                 _toast.value = "同步完成：成功 $ok / ${records.size}"
+            } catch (e: CancellationException) {
+                _toast.value = "已停止同步（未完成的项不再推送）"
+                throw e
             } catch (e: Exception) {
                 _toast.value = "同步出错：${e.message ?: e.javaClass.simpleName}"
             } finally {
                 _busy.value = false
                 _progress.value = null
+                syncJob = null
+            }
+        }
+    }
+
+    /** 停止正在进行的同步/拉取 */
+    fun stopSync() {
+        engine.requestStop()
+        syncJob?.cancel()
+        syncJob = null
+        _busy.value = false
+        _progress.value = null
+    }
+
+    /** 签名冲突处理：卸载对方设备上的同名包，再立即重装本机这份 APK */
+    fun resolveConflictAndInstall(f: SyncEngine.FailureNotice) {
+        val device = _devices.value.firstOrNull { it.id == f.deviceId } ?: run {
+            _toast.value = "设备已不存在"; return
+        }
+        viewModelScope.launch {
+            _busy.value = true
+            _failureNotice.value = null
+            try {
+                withContext(Dispatchers.IO) {
+                    adb.uninstall(device.host, device.port, f.packageName)
+                }
+                _toast.value = "已卸载对方 ${f.appLabel}，正在重装…"
+                val app = _apps.value.firstOrNull { it.packageName == f.packageName }
+                if (app == null) {
+                    _toast.value = "已卸载对方 ${f.appLabel}（本机列表找不到该应用，请手动重推）"
+                    return@launch
+                }
+                val ok = withContext(Dispatchers.IO) {
+                    try {
+                        val ex = ApkExtractor.extract(getApplication(), app.packageName)
+                        adb.install(device.host, device.port, ex.apkFiles)
+                        true
+                    } catch (e: Exception) {
+                        android.util.Log.w("AppSync", "reinstall after uninstall failed: ${e.message}")
+                        false
+                    }
+                }
+                val msg = if (ok) "已卸载对方旧包并重装 ${app.label} 成功" else "已卸载对方旧包，但重装 ${app.label} 失败，请重试"
+                val rec = SyncRecord(
+                    id = java.util.UUID.randomUUID().toString(),
+                    timestamp = System.currentTimeMillis(),
+                    deviceId = device.id, deviceName = device.name,
+                    packageName = app.packageName, appLabel = app.label,
+                    versionName = app.versionName, versionCode = app.versionCode,
+                    success = ok, message = msg,
+                )
+                store.appendHistory(listOf(rec))
+                _history.value = store.loadHistory()
+                ConflictRegistry.remove(f.packageName, f.deviceId)
+                _toast.value = msg
+                if (ok) {
+                    if (_compareDevice.value?.id == device.id) openCompare(device)
+                } else {
+                    _failureNotice.value = f.copy(rawMessage = "卸载旧包后重装失败")
+                }
+            } catch (e: Exception) {
+                _toast.value = "卸载失败：${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                _busy.value = false
             }
         }
     }

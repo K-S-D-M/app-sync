@@ -63,6 +63,16 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         }
 
 
+    /** 卸载对方设备上的指定包（签名冲突时先卸再装） */
+    suspend fun uninstall(host: String, port: Int, packageName: String) = withContext(Dispatchers.IO) {
+        val dadb = make(host, port, 8000, 30000)
+        try {
+            dadb.uninstall(packageName)
+        } finally {
+            runCatching { dadb.close() }
+        }
+    }
+
     /** 拉取设备上全部第三方包 + 版本号（一条命令搞定） */
     suspend fun remotePackages(host: String, port: Int): Map<String, Long> = withContext(Dispatchers.IO) {
         val dadb = make(host, port, 8000, 20000)
