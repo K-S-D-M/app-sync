@@ -9,6 +9,7 @@ data class TargetDevice(
     val host: String,
     val port: Int = 5555,
     val model: String = "",
+    val marketName: String = "",
     val androidVersion: String = "",
     val lastSeen: Long = 0L,
     val lastConnected: Long = 0L,

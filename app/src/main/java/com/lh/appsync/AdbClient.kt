@@ -18,7 +18,7 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         Dadb.create(host, port, keyPair = keyPair, connectTimeout = connectTimeout, socketTimeout = socketTimeout)
 
 
-    data class DeviceInfo(val model: String, val androidVersion: String, val sdk: Int)
+    data class DeviceInfo(val model: String, val marketName: String, val androidVersion: String, val sdk: Int)
 
     /** 连接并握手，返回设备信息；失败抛异常 */
     suspend fun connect(host: String, port: Int = 5555): DeviceInfo =
@@ -28,7 +28,11 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
                 val model = dadb.shell("getprop ro.product.model").output.trim()
                 val ver = dadb.shell("getprop ro.build.version.release").output.trim()
                 val sdk = dadb.shell("getprop ro.build.version.sdk").output.trim().toIntOrNull() ?: 0
-                DeviceInfo(model, ver, sdk)
+                // 销售名：MIUI/HyperOS 用 ro.product.marketname，其它 ROM 可能有 ro.product.odm.marketname
+                val market = dadb.shell("getprop ro.product.marketname").output.trim()
+                    .ifBlank { dadb.shell("getprop ro.product.odm.marketname").output.trim() }
+                    .ifBlank { dadb.shell("getprop ro.product.brand").output.trim() + " " + model }
+                DeviceInfo(model, market, ver, sdk)
             } finally {
                 runCatching { dadb.close() }
             }

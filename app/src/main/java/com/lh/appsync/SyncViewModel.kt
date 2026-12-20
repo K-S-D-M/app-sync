@@ -241,11 +241,20 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val info = adb.connect(d.host, d.port)
                 val now = System.currentTimeMillis()
+                val market = info.marketName.trim()
                 _devices.value = _devices.value.map {
-                    if (it.id == id) it.copy(model = info.model, androidVersion = info.androidVersion, lastSeen = now, lastConnected = now) else it
+                    if (it.id == id) {
+                        val autoName = it.name.isBlank() || it.name == "设备 ${it.host}" ||
+                            it.name == it.model || it.name.startsWith("${it.model} (") || it.name == it.marketName
+                        it.copy(
+                            name = if (market.isNotBlank() && autoName) market else it.name,
+                            model = info.model, marketName = market,
+                            androidVersion = info.androidVersion, lastSeen = now, lastConnected = now,
+                        )
+                    } else it
                 }
                 store.saveDevices(_devices.value)
-                _toast.value = "已连接 ${info.model}（Android ${info.androidVersion}）"
+                _toast.value = "已连接 ${market.ifBlank { info.model }}（Android ${info.androidVersion}）"
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
                 _guide.value = ConnectGuide(d.host, d.port, msg.trim().take(200))
@@ -568,18 +577,21 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 val host = conn?.host ?: svc.host
                 val port = targetPort ?: 5555
                 var model = ""
+                var market = ""
                 var androidVer = ""
                 try {
                     val info = withContext(Dispatchers.IO) { adb.connect(host, port) }
                     model = info.model
+                    market = info.marketName
                     androidVer = info.androidVersion
                 } catch (e: Exception) {
                     _pairMessage.value = "配对成功，但连接失败：${e.message ?: e.javaClass.simpleName}"
                     return@launch
                 }
 
-                addDevice("${model.ifBlank { "设备" }} ($host:$port)", host, port)
-                _pairMessage.value = "配对成功：${model.ifBlank { host }}（Android $androidVer）"
+                val shown = market.ifBlank { model }
+                addDevice("${shown.ifBlank { "设备" }} ($host:$port)", host, port)
+                _pairMessage.value = "配对成功：${shown.ifBlank { host }}（Android $androidVer）"
             } catch (e: Exception) {
                 _pairMessage.value = "配对失败：${e.message ?: e.javaClass.simpleName}"
             } finally {

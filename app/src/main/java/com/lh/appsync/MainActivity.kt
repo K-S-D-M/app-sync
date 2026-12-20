@@ -491,8 +491,12 @@ fun DevicesTab(vm: SyncViewModel) {
                         Column(Modifier.weight(1f)) {
                             Text(d.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text(
-                                if (d.model.isNotBlank()) "${d.model} · Android ${d.androidVersion} · ${d.host}:${d.port}"
-                                else "${d.host}:${d.port}（未测试）",
+                                if (d.model.isNotBlank() || d.marketName.isNotBlank()) {
+                                    val title = d.marketName.ifBlank { d.model }
+                                    val extra = if (d.marketName.isNotBlank() && d.model.isNotBlank() && d.marketName != d.model)
+                                        "（${d.model}）" else ""
+                                    "$title$extra · Android ${d.androidVersion} · ${d.host}:${d.port}"
+                                } else "${d.host}:${d.port}（未测试）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

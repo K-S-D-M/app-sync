@@ -38,6 +38,7 @@ class DeviceStore(private val context: Context) {
                     host = o.optString("host"),
                     port = o.optInt("port", 5555),
                     model = o.optString("model"),
+                    marketName = o.optString("marketName"),
                     androidVersion = o.optString("androidVersion"),
                     lastSeen = o.optLong("lastSeen"),
                     lastConnected = o.optLong("lastConnected"),
@@ -52,7 +53,7 @@ class DeviceStore(private val context: Context) {
         devices.forEach { d ->
             arr.put(JSONObject().apply {
                 put("id", d.id); put("name", d.name); put("host", d.host); put("port", d.port)
-                put("model", d.model); put("androidVersion", d.androidVersion)
+                put("model", d.model); put("marketName", d.marketName); put("androidVersion", d.androidVersion)
                 put("lastSeen", d.lastSeen); put("lastConnected", d.lastConnected)
                 put("enabled", d.enabled)
             })
