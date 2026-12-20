@@ -64,6 +64,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _compareHint = MutableStateFlow<String?>(null)
     val compareHint: StateFlow<String?> = _compareHint.asStateFlow()
 
+    /** 对比页用的本机三方应用快照（不含系统应用），推送时从这里取 APK 条目 */
+    private var compareLocalApps: Map<String, AppEntry> = emptyMap()
+
     /** 反向拉取（对方更新/仅对方有）：待拉取时记住设备信息，便于写入历史 */
     private var pullDevice: TargetDevice? = null
 
@@ -235,9 +238,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _comparing.value = true
             try {
                 val remote = adb.remotePackages(device.host, device.port)
-                val local = _apps.value.ifEmpty {
-                    withContext(Dispatchers.IO) { scanner.scan(AppFilter.THIRD_PARTY) }
-                }
+                // 对比始终用「第三方应用」：不随首页筛选变成系统/全部，避免系统应用混进「仅本机独有」
+                val local = withContext(Dispatchers.IO) { scanner.scan(AppFilter.THIRD_PARTY) }
+                compareLocalApps = local.associateBy { it.packageName }
                 _compareItems.value = DeviceCompare.compare(local, remote)
             } catch (e: Exception) {
                 _compareHint.value = "对比失败：${e.message ?: e.javaClass.simpleName}"
@@ -286,7 +289,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         val items = _compareItems.value
         val pushPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL) } }
         val pullPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) } }
-        val targets = _apps.value.filter { it.packageName in pushPkgs }.map { it }
+        val localMap = compareLocalApps.ifEmpty { _apps.value.associateBy { it.packageName } }
+        val targets = pushPkgs.mapNotNull { localMap[it] }
         if (targets.isEmpty() && pullPkgs.isEmpty()) { _toast.value = "选中的项不可同步"; return }
 
         viewModelScope.launch {

@@ -49,11 +49,14 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("对比 ${device.name}") },
-            colors = TopAppBarDefaults.topAppBarColors(
+        // 与首页使用同一种居中顶栏 + 同背景色，避免“对比页像另一个 App”
+        CenterAlignedTopAppBar(
+            title = { Text("对比 ${device.name}", fontWeight = FontWeight.SemiBold) },
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background,
                 scrolledContainerColor = MaterialTheme.colorScheme.background,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
             navigationIcon = {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回") }
@@ -177,7 +180,7 @@ fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boole
     }
     Row(
         Modifier.fillMaxWidth().clickable(enabled = canSync, onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(item.icon, size = 40)
