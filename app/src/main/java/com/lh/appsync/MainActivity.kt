@@ -450,6 +450,11 @@ fun DevicesTab(vm: SyncViewModel) {
     var name by remember { mutableStateOf("") }
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("5555") }
+    // 编辑已有设备（改名称/IP/端口）
+    var editDevice by remember { mutableStateOf<TargetDevice?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editHost by remember { mutableStateOf("") }
+    var editPort by remember { mutableStateOf("5555") }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item {
@@ -491,6 +496,11 @@ fun DevicesTab(vm: SyncViewModel) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        IconButton(onClick = {
+                            editDevice = d; editName = d.name; editHost = d.host; editPort = d.port.toString()
+                        }) {
+                            Icon(Icons.Default.Edit, "编辑名称/IP", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { vm.removeDevice(d.id) }) {
                             Icon(Icons.Default.DeleteOutline, "删除", tint = MaterialTheme.colorScheme.error)
@@ -589,6 +599,31 @@ fun DevicesTab(vm: SyncViewModel) {
                 ) { Text("添加") }
             },
             dismissButton = { TextButton({ showDialog = false }) { Text("取消") } },
+        )
+    }
+
+    editDevice?.let { d ->
+        AlertDialog(
+            onDismissRequest = { editDevice = null },
+            title = { Text("编辑设备") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(editName, { editName = it }, label = { Text("名称") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(editHost, { editHost = it }, label = { Text("IP 地址") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(editPort, { editPort = it }, label = { Text("端口") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (editName.isNotBlank() && editHost.isNotBlank()) {
+                            vm.updateDevice(d.id, editName, editHost, editPort.toIntOrNull() ?: 5555)
+                            editDevice = null
+                        }
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = { TextButton({ editDevice = null }) { Text("取消") } },
         )
     }
 }

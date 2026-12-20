@@ -207,6 +207,26 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 编辑设备：改名称/IP/端口（用于对方换 IP 或改名） */
+    fun updateDevice(id: String, name: String, host: String, port: Int) {
+        viewModelScope.launch {
+            _devices.value = _devices.value.map {
+                if (it.id == id) it.copy(name = name.trim(), host = host.trim(), port = port) else it
+            }
+            store.saveDevices(_devices.value)
+            _toast.value = "已更新设备信息"
+        }
+    }
+
+    fun renameDevice(id: String, name: String) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        viewModelScope.launch {
+            _devices.value = _devices.value.map { if (it.id == id) it.copy(name = n) else it }
+            store.saveDevices(_devices.value)
+        }
+    }
+
     fun removeDevice(id: String) {
         viewModelScope.launch {
             _devices.value = _devices.value.filterNot { it.id == id }
