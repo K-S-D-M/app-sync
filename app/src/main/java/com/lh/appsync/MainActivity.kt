@@ -64,6 +64,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
     val pairing by vm.pairing.collectAsState()
     val pairMessage by vm.pairMessage.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showHelp by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(toast) {
         toast?.let { snackbar.showSnackbar(it); vm.consumeToast() }
@@ -121,6 +122,11 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         )
     }
 
+    if (showHelp) {
+        HelpScreen { showHelp = false }
+        return
+    }
+
     if (qrScanning) {
         QrScanScreen(onScanned = { vm.onQrScanned(it) }, onBack = { vm.stopQrScan() })
         return
@@ -147,6 +153,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     actionIconContentColor = scheme.onSurfaceVariant,
                 ),
                 actions = {
+                    IconButton(onClick = { showHelp = true }) { Icon(Icons.Default.HelpOutline, "使用引导") }
                     IconButton(onClick = { tab = 3 }) { Icon(Icons.Default.Settings, "设置") }
                 },
             )
@@ -181,7 +188,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                 0 -> AppsTab(vm)
                 1 -> DevicesTab(vm)
                 2 -> HistoryTab(vm)
-                else -> SettingsTab(vm, onBack = { tab = 0 })
+                else -> SettingsTab(vm, onBack = { tab = 0 }, onHelp = { showHelp = true })
             }
         }
     }
@@ -279,6 +286,16 @@ fun AppsTab(vm: SyncViewModel) {
                 if (selectedDeviceIds.isNotEmpty()) {
                     TextButton(onClick = { vm.clearDeviceSelection() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("全部") }
                 }
+            }
+            if (enabledDevices.size >= 2) {
+                val picked = selectedDeviceIds.size
+                Text(
+                    if (picked == 0) "已添加 ${enabledDevices.size} 台：点设备名可只推其中几台，不选则全部推送"
+                    else "已选 $picked 台：一次同步会依次推送到这 $picked 台（可多选）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
         }
 
@@ -651,7 +668,7 @@ fun HistoryTab(vm: SyncViewModel) {
 }
 
 @Composable
-fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit) {
+fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}) {
     val mode by vm.themeMode.collectAsState()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -686,6 +703,28 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit) {
                         RadioButton(selected = mode == m, onClick = { vm.setThemeMode(m) })
                     }
                 }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text("帮助", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(8.dp))
+        Card(
+            Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().clickable { onHelp() }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.HelpOutline, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("使用引导（全部功能说明）", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("首页、多设备同时推送、对比双向同步、签名冲突处理、扫码配对等", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 

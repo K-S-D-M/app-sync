@@ -14,8 +14,8 @@ android {
         applicationId = "com.lh.appsync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.6.0"
+        versionCode = 16
+        versionName = "1.6.1"
     }
 
     signingConfigs {
