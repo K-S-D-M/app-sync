@@ -93,6 +93,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _scanningLan = MutableStateFlow(false)
     val scanningLan: StateFlow<Boolean> = _scanningLan.asStateFlow()
 
+    /** 当前网络环境（本机 WiFi IP、热点网关 IP、是否开着 VPN/代理虚拟网卡）；null 表示还没检测 */
+    private val _netInfo = MutableStateFlow<LanScanner.NetInfo?>(null)
+    val netInfo: StateFlow<LanScanner.NetInfo?> = _netInfo.asStateFlow()
+
+    /** 点扫描时发现虚拟网卡 → 非 null 时设备页弹出引导弹窗，建议关闭代理；关闭弹窗置回 null */
+    private val _vpnNotice = MutableStateFlow<LanScanner.NetInfo?>(null)
+    val vpnNotice: StateFlow<LanScanner.NetInfo?> = _vpnNotice.asStateFlow()
+
     // ---- 安装失败提醒（弹窗 + 系统通知）----
     private val _failureNotice = MutableStateFlow<SyncEngine.FailureNotice?>(null)
     val failureNotice: StateFlow<SyncEngine.FailureNotice?> = _failureNotice.asStateFlow()
@@ -217,10 +225,24 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val dup = _devices.value.any { it.host == f.ip && it.port == f.port }
             if (dup) { _toast.value = "${f.ip} 已在列表中"; return@launch }
-            val d = TargetDevice(id = UUID.randomUUID().toString(), name = "设备 ${f.ip}", host = f.ip, port = f.port)
+            // 是热点网关（对方手机本身）时给个好认的名字
+            val label = if (f.isGateway) "热点主机 ${f.ip}" else "设备 ${f.ip}"
+            val d = TargetDevice(id = UUID.randomUUID().toString(), name = label, host = f.ip, port = f.port)
             _devices.value = _devices.value + d
             store.saveDevices(_devices.value)
             _toast.value = "已添加 ${f.ip}"
+        }
+    }
+
+    /** 把 WiFi 网关（连着对方手机热点时，网关就是对方手机 IP）一键添加为设备，端口默认 5555 */
+    fun addGatewayDevice(gateway: String, port: Int = 5555) {
+        viewModelScope.launch {
+            val dup = _devices.value.any { it.host == gateway && it.port == port }
+            if (dup) { _toast.value = "${gateway} 已在列表中"; return@launch }
+            val d = TargetDevice(id = UUID.randomUUID().toString(), name = "热点主机 $gateway", host = gateway, port = port)
+            _devices.value = _devices.value + d
+            store.saveDevices(_devices.value)
+            _toast.value = "已添加热点主机 $gateway:$port"
         }
     }
 
@@ -455,14 +477,45 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         return out.distinct().sorted()
     }
 
-    fun scanLan() {
+    /** 重新检测当前网络（设备页进入时、扫描前后调用），结果给界面显示本机 IP / 网关 / 虚拟网卡状态 */
+    fun refreshNetInfo() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _netInfo.value = LanScanner.inspect(getApplication())
+        }
+    }
+
+    fun dismissVpnNotice() { _vpnNotice.value = null }
+
+    /**
+     * 扫描局域网设备。
+     * @param bypassVpn true = 用户已知开着代理仍要扫：绑定真实 WiFi 网卡直接发包，尝试绕过 VPN 的 TUN；
+     *                  false = 先检测，发现虚拟网卡就不扫，弹 _vpnNotice 引导用户关闭代理
+     */
+    fun scanLan(bypassVpn: Boolean = false) {
         val ports = parsePorts(_scanPorts.value).ifEmpty { listOf(5555) }
         viewModelScope.launch {
+            val app = getApplication<Application>()
+            val info = LanScanner.inspect(app)
+            _netInfo.value = info
+            // 开着虚拟网卡且用户没选择“仍然扫描（绕过）”：不扫描假网段，弹窗提醒关闭
+            if (info.vpnActive && !bypassVpn) {
+                _vpnNotice.value = info
+                _found.value = emptyList()
+                return@launch
+            }
             _scanningLan.value = true
             _found.value = emptyList()
             try {
-                _found.value = LanScanner.scan(getApplication(), ports)
-                if (_found.value.isEmpty()) _toast.value = "没找到，检查端口是否正确（已扫 ${ports.joinToString(",")}）"
+                _found.value = LanScanner.scan(app, ports, bypassVpn = bypassVpn)
+                _netInfo.value = LanScanner.inspect(app)
+                when {
+                    _found.value.isEmpty() && bypassVpn ->
+                        _toast.value = "绕过扫描没有结果：可能代理拦截了局域网流量，建议关闭代理/VPN 后再扫描"
+                    _found.value.isEmpty() && info.wifiIp == null ->
+                        _toast.value = "未连接 WiFi / 热点（当前是移动数据），请先连上对方手机热点再扫描"
+                    _found.value.isEmpty() ->
+                        _toast.value = "没找到，检查端口是否正确（已扫 ${ports.joinToString(",")}）"
+                }
             } finally {
                 _scanningLan.value = false
             }

@@ -24,6 +24,10 @@
 - **设备页**：手动添加 IP:端口；扫描同一 WiFi 网段里开着 ADB 端口的设备；Android 11+
   可扫「无线调试配对二维码」自动配对；设备支持改名 / 改 IP / 改端口；「测试连接」会读取
   对方销售名（如 `ro.product.marketname`）并自动显示在设备卡片上。
+  - **热点 IP 引导**：设备页顶部卡片显示本机 WiFi IP 与网关（连对方热点时网关就是对方手机 IP），
+    可一键「把网关添加为设备」，并有「对方 IP 怎么查？」图解弹窗（设置 → WLAN → 热点详情 → 网关）。
+  - **虚拟网卡识别**：开着代理 TUN/VPN（本机地址变成 198.18.x.x 假地址）时扫描会弹窗提醒，
+    推荐关闭代理；也提供「仍然扫描（尝试绕过）」，绑定真实 WiFi 网卡直连局域网（不保证所有代理都放行）。
 - **对比页**：读取对方第三方应用版本，与本机逐项对比（本机更新 / 仅本机 / 对方更新 /
   仅对方）；顶部搜索框可按应用名或包名过滤，芯片只勾选搜索结果里的对应项；芯片一键勾选某类差异，
   **已勾选的项自动排到列表顶部并滚回顶部**；
@@ -99,7 +103,8 @@ app/src/main/java/com/lh/appsync/
   WirelessPairing.kt    SPAKE2 + AES-GCM 配对协议
   Spake2.java           Ed25519 群上的 SPAKE2 实现
   WirelessDebugPairing.kt  配对二维码解析
-  LanScanner.kt         局域网 /24 端口扫描
+  LanScanner.kt         局域网 /24 端口扫描（识别虚拟网卡、取 WiFi 网关、尝试绕过 TUN）
+  NetCheck.kt           纯 JVM 判断：198.18.0.0/15 fake-ip 假地址识别
   CompareScreen.kt      对比页（搜索过滤 + 一键勾选 + 已选项置顶）
   QrScanScreen.kt       扫码页
   HelpScreen.kt         使用引导
@@ -139,7 +144,11 @@ local network — no account, no cloud, no third-party server.
 - App list (third-party / system / all) with search, select-all, per-device targets,
   and a stop button that finishes the current item and keeps completed history.
 - Devices: manual IP:port, LAN scan, Android 11+ wireless-debugging QR pairing, edit
-  name/IP/port, test connection (reads the marketing name).
+  name/IP/port, test connection (reads the marketing name). The network card shows the
+  device's Wi-Fi IP and the gateway (= the hotspot phone's IP) with one-tap "add gateway
+  as device"; a guide dialog explains how to find that IP. If a VPN / proxy TUN interface
+  is active (fake-ip range 198.18.0.0/15), a dialog recommends turning it off and offers
+  an "attempt bypass" scan bound to the real Wi-Fi network.
 - Compare page: diff by versionCode; a search box filters by app name or package name and
   chips only select matching results; one-tap chips select a category, **checked items
   move to the top of the list and the list scrolls back to the top**; push newer local

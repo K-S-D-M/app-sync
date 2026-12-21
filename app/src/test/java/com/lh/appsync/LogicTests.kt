@@ -92,6 +92,20 @@ class LogicTests {
         assertTrue(out, out.contains("wrong pwd mismatch: true"))
     }
 
+    // ---------- 代理 TUN fake-ip（198.18.0.0/15）识别 ----------
+    @Test
+    fun detectFakeIpRange() {
+        assertTrue(NetCheck.isFakeIp("198.18.0.1"))
+        assertTrue(NetCheck.isFakeIp("198.18.43.105"))
+        assertTrue(NetCheck.isFakeIp("198.19.255.254"))
+        assertFalse(NetCheck.isFakeIp("192.168.43.1"))
+        assertFalse(NetCheck.isFakeIp("198.17.0.1"))
+        assertFalse(NetCheck.isFakeIp("198.20.0.1"))
+        assertFalse(NetCheck.isFakeIp(""))
+        assertFalse(NetCheck.isFakeIp(null))
+        assertFalse(NetCheck.isFakeIp("not-an-ip"))
+    }
+
     // ---------- 自签证书生成：能被 JDK 解析、公钥与私钥匹配、签名可验证 ----------
     @Test
     fun selfSignedCertIsValid() {
