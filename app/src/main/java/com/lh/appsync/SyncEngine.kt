@@ -8,7 +8,7 @@ import java.util.UUID
 
 /**
  * 同步编排层：扫应用 -> 拷 APK -> 逐设备 ADB 安装 -> 记历史。
- * 这是整个项目唯一「自研」的部分，底层全部用现成库。
+ * 底层全部用现成库（dadb），这里只负责编排。
  */
 class SyncEngine(
     private val context: Context,
@@ -40,7 +40,12 @@ class SyncEngine(
     fun needsNotice(kind: InstallFailures.Kind): Boolean =
         kind != InstallFailures.Kind.CONNECTION && kind != InstallFailures.Kind.OTHER
 
-    /** 停止标记：onProgress 里收到停止后可抛出取消 */
+    /**
+     * 停止标记。
+     * 之前用“抛 CancellationException”来中止，但阻塞的 ADB socket 读写打断不了，
+     * 而且异常会把已经装好的记录一起丢掉。现在改为：置位后在每个应用/设备开始前检查，
+     * 跳出循环并把【已经完成的记录】正常返回给调用方写入历史。
+     */
     @Volatile
     private var stopRequested = false
 
@@ -55,17 +60,19 @@ class SyncEngine(
         onFailure: (FailureNotice) -> Unit = {},
     ): List<SyncRecord> = withContext(Dispatchers.IO) {
         stopRequested = false
-        fun checkStop() {
-            if (stopRequested) throw kotlinx.coroutines.CancellationException("已停止同步")
-        }
         val records = mutableListOf<SyncRecord>()
         val statuses = mutableMapOf<String, MutableMap<String, DeviceInstallStatus>>()
         apps.forEach { app ->
             statuses[app.packageName] = devices.associate { it.id to DeviceInstallStatus(it.id) }.toMutableMap()
         }
 
+        // 每次都发射一份深拷贝快照：Progress 是 data class，如果多个 Progress 共享同一个可变 Map，
+        // StateFlow 的判等会认为“没变化”而丢弃更新。
+        fun snapshot(): Map<String, Map<String, DeviceInstallStatus>> = statuses.mapValues { it.value.toMap() }
+
         apps.forEachIndexed { ai, app ->
-            onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", statuses)); checkStop()
+            if (stopRequested) return@forEachIndexed
+            onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", snapshot()))
 
             // 1. 拷 APK（split 全拷）
             val extracted = try {
@@ -76,13 +83,15 @@ class SyncEngine(
                     statuses[app.packageName]!![d.id] = DeviceInstallStatus(d.id, InstallState.FAILED, msg)
                     records.add(record(app, d, false, msg))
                 }
-                onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", statuses)); checkStop()
+                onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", snapshot()))
                 return@forEachIndexed
             }
 
-            // 2. 逐设备安装
+            // 2. 逐设备安装（每次安装前检查停止标记；当前正在装的这一项不会被打断，装完即停）
             devices.forEachIndexed { di, device ->
-                onProgress(Progress(ai, apps.size, di, devices.size, app.label, device.name, statuses)); checkStop()
+                if (stopRequested) return@forEachIndexed
+                statuses[app.packageName]!![device.id] = DeviceInstallStatus(device.id, InstallState.INSTALLING)
+                onProgress(Progress(ai, apps.size, di, devices.size, app.label, device.name, snapshot()))
 
                 var ok = false
                 var msg: String
@@ -120,10 +129,13 @@ class SyncEngine(
                     msg,
                 )
                 records.add(record(app, device, ok, msg))
-                onProgress(Progress(ai, apps.size, di, devices.size, app.label, device.name, statuses)); checkStop()
+                onProgress(Progress(ai, apps.size, di, devices.size, app.label, device.name, snapshot()))
             }
+            // 该应用在所有目标设备上已处理完：删掉 cacheDir/apk_export 下的临时拷贝，避免缓存长期累积
+            runCatching { extracted.dir.deleteRecursively() }
+            if (stopRequested) return@forEachIndexed
         }
-        onProgress(Progress(apps.size, apps.size, devices.size, devices.size, "", "", statuses, finished = true))
+        onProgress(Progress(apps.size, apps.size, devices.size, devices.size, "", "", snapshot(), finished = true))
         records
     }
 

@@ -1,9 +1,10 @@
 # 应用同步 / AppSync
 
-> 局域网多设备应用同步工具。主设备勾选已更新应用，一键通过 ADB 推送到另外两台设备。
+> 局域网多设备应用同步工具。主设备勾选已更新应用，一键通过 ADB 推送到另外几台设备；
+> 也可以对比差异，把对方更新的应用反向拉回本机。
 >
 > LAN tool that pushes installed-app updates from one source device to multiple
-> target devices over ADB.
+> target devices over ADB, and pulls newer apps back from a target.
 
 ---
 
@@ -14,59 +15,112 @@
 手机上装了同几款 App，主设备更新后，另外两台还得一台台手动去更新。这个 App
 解决的是「**主设备更新了，后续另外两台设备，当我打开可以选择同步更新的应用**」。
 
-所以在设计而不是云同步：应用本体留在你手里，不走网络带宽、不需要账号、不信任第三方。
+所以是局域网直连而不是云同步：应用本体留在你手里，不走网络带宽、不需要账号、不信任第三方。
+
+### 功能一览
+
+- **应用页**：列出已安装应用（第三方 / 系统 / 全部），带版本号与体积；可搜索、全选；
+  选择「发送到」哪几台设备后一键推送，同步中可停止。
+- **设备页**：手动添加 IP:端口；扫描同一 WiFi 网段里开着 ADB 端口的设备；Android 11+
+  可扫「无线调试配对二维码」自动配对；设备支持改名 / 改 IP / 改端口；「测试连接」会读取
+  对方销售名（如 `ro.product.marketname`）并自动显示在设备卡片上。
+- **对比页**：读取对方第三方应用版本，与本机逐项对比（本机更新 / 仅本机 / 对方更新 /
+  仅对方）；芯片一键勾选某类差异，**已勾选的项自动排到列表顶部并滚回顶部**；
+  可推送、可反向拉回（从对方 `pm path` 拉取 APK，再交给系统安装器确认安装）。
+- **历史页**：每次推送 / 拉回的结果与中文失败原因，最多保留 500 条。
+- **设置**：跟随系统 / 浅色 / 深色主题；使用引导页。
+- **同步保活**：同步/拉取期间启动前台服务（通知栏显示进度）+ WakeLock + WiFi 锁，
+  并保持主设备屏幕常亮，切后台或息屏不会把安装打断。
 
 ### 工作方式
 
-1. 主设备打开 App，列出已安装的第三方应用（带版本号），勾选要推的那几个；
-2. 目标设备提前开好 ADB over Wi-Fi（`adb tcpip 5555`），填 IPv4 地址和端口；
-3. App 用内置 ADB 客户端（纯 Kotlin，不需要 adb 二进制）把 APK 直接 `pm install -r`；
-4. 每次安装结果写进「历史」，包含应用、版本、目标设备、成功/失败原因；
-5. 主设备下次打开，已同步记录和未同步项一目了然。
+1. 主设备打开 App，勾选要推的应用，选择目标设备；
+2. 目标设备提前开好 ADB（`adb tcpip 5555`，或 Android 11+ 无线调试且已在本 App 配对）；
+3. App 用内置 ADB 客户端（dadb，纯 Kotlin，不需要 adb 二进制）把 APK 推送到对方并安装：
+   - 单 APK：`cmd package install -S <大小> -r`；
+   - split APK：`install-create` → `install-write`（逐个流式写入）→ `install-commit`，
+     并读取真实报错文本，用于归类失败原因（签名不一致、版本降级、空间不足、ABI 不兼容…）；
+4. 每次安装结果写入「历史」；签名冲突时可「卸载对方并重装」（**会清空对方该应用数据**，
+   弹窗里有明确警告）；
+5. 对比页可反向拉取：本机向对方 `pm path` → 拉取 APK → 提交系统 `PackageInstaller` 弹窗安装。
 
-### 为什么用 ADB 而不是自己搭中转服务
+> 注意：`-r` 只能覆盖安装，**不能降级**（系统返回 `INSTALL_FAILED_VERSION_DOWNGRADE`）；
+> 需要降级时只能先卸载对方应用再装，数据会清空。
 
-- 三台设备都在同一局域网，不需要云中转；
-- ADB 的 `pm install -r` 是安卓原生安装路径，覆盖安装、版本降级、split APK 全支持；
-- 不需要 root；只要目标设备开了 ADB 调试即可。
+### ADB 密钥与安全
+
+- **不再把 ADB 密钥打包进 APK**：首次启动时在手机本地随机生成 RSA 2048 密钥对
+  （`filesDir/adbkey/`），并用它现场签一张自签 X.509 证书供无线调试配对使用。
+- 旧版本（≤ v1.6.3）曾把固定私钥放在 `assets/adbkey/` 并提交到公开仓库，等同于公开后门。
+  v1.7.0 升级后首次启动会自动**作废旧密钥并重新生成**：目标手机需要重新扫码配对，
+  或重新点一次「允许 USB 调试」。
+- 如果某台目标手机曾与旧版本配对过，建议在它上面重置无线调试 / 清除已授权的 ADB 密钥，
+  旧公钥就不会继续被信任。
+- ADB 连接本身是局域网明文 TCP（`adb tcpip` 的固有特性），只应在可信 WiFi 下使用。
 
 ### 何时需要重新连接
 
-- Android 重启后，`adbd` 不再监听 TCP 端口，需要在目标设备上重新执行 `adb tcpip 5555`；
-- Android 11+ 的「无线调试配对」端口是随机的，本 App 走的是传统 `tcpip 5555` 方式，
-  所以每台设备只要在电脑上做过一次 `adb tcpip 5555` 即可，之后重启需重做。
-- 以 Android 10 的 SP300 为例：它没有无线调试配对功能，只能 USB 插电脑跑一次 `adb tcpip 5555`。
+- 目标设备重启后 `adbd` 不再监听 TCP 端口：Android 11+ 重新打开无线调试并用本 App 扫码；
+  Android 10 及更早需在电脑上重新执行 `adb tcpip 5555`。
+- Android 11+ 无线调试的连接端口是随机高位端口，关闭/重开无线调试后会变化，
+  用「扫码配对」或「扫描」重新发现端口即可。
+- 配对成功但提示找不到连接端口：确认对方停在「无线调试」页面并保持亮屏后重新扫码。
 
 ### 构建
 
-- GitHub Actions 自动构建（见 `.github/workflows/build.yml`）
-- 推送 `main` 或手动 `workflow_dispatch` 触发，产物在 Actions artifacts 里
-- 本地构建：`./gradlew assembleDebug`
-- minSdk 26 / targetSdk 35 / JVM 17
+- GitHub Actions 自动构建（`.github/workflows/build.yml`）：先跑单元测试，再打 release 包，
+  产物附带 `SHA256SUMS.txt`，在 Actions artifacts 里。
+- 本地（Windows / macOS / Linux）：
+  - `./gradlew assembleDebug`（Windows：`gradlew.bat assembleDebug`）
+  - `./gradlew testDebugUnitTest` 跑纯 JVM 单元测试（差异对比 / 失败归类 / 二维码解析 /
+    SPAKE2 自检 / 自签证书生成）
+  - 打 release 包需要环境变量：`KEYSTORE_FILE`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`；
+    缺省时不会静默回退 debug 签名，而是直接报错提示。
+- minSdk 26 / targetSdk 35 / JVM 17；release 开启 R8 + 资源压缩（约 10 MB）。
+- 需要权限：相机（扫配对码）、通知（Android 13+ 进度/失败提醒）、前台服务（dataSync）、
+  WakeLock；网络权限仅用于局域网。不再申请定位权限。
 
 ### 目录结构
 
 ```
 app/src/main/java/com/lh/appsync/
-  MainActivity.kt    Compose UI（应用/设备/历史 三页）
-  SyncViewModel.kt   状态与流程调度
-  SyncEngine.kt      同步编排（扫 -> 拷 -> 装 -> 记）
-  AppScanner.kt      扫描本机已装应用
-  ApkExtractor.kt    提取 APK（含 split）
-  AdbClient.kt       dadb 封装
-  DeviceStore.kt     DataStore 持久化
-  Models.kt          数据模型
+  MainActivity.kt       Compose UI（应用/设备/历史/设置 + 弹窗）
+  SyncViewModel.kt      状态与流程调度
+  SyncEngine.kt         同步编排（扫 -> 拷 -> 装 -> 记），支持中途停止并保留已完成记录
+  SyncService.kt        同步期间的前台服务（通知 + WakeLock + WiFi 锁）
+  LocalInstaller.kt     本机安装器（拉回后提交系统安装会话）
+  AppScanner2.kt        扫描本机已安装应用
+  ApkExtractor.kt       提取 APK（含 split）
+  AdbClient.kt          dadb 封装（含 split APK 安装的真实错误回传）
+  AdbKeyAssets.kt       ADB 密钥管理（运行时生成、旧密钥作废）
+  AdbCert.kt            自签 X.509 证书生成器（纯 JVM）
+  AdbMdns.kt            mDNS 发现无线调试配对/连接端口
+  WirelessPairing.kt    SPAKE2 + AES-GCM 配对协议
+  Spake2.java           Ed25519 群上的 SPAKE2 实现
+  WirelessDebugPairing.kt  配对二维码解析
+  LanScanner.kt         局域网 /24 端口扫描
+  CompareScreen.kt      对比页（一键勾选 + 已选项置顶）
+  QrScanScreen.kt       扫码页
+  HelpScreen.kt         使用引导
+  DeviceCompare.kt      版本差异计算
+  InstallFailures.kt    ADB/pm 报错 -> 中文原因
+  DeviceStore.kt        DataStore 持久化（设备/历史/主题）
+  Models.kt / Theme.kt / AppFilter.kt / ConflictRegistry.kt /
+  InstallResultBus.kt / InstallResultReceiver.kt / SystemNotifier.kt / App.kt
+app/src/test/java/com/lh/appsync/LogicTests.kt   纯 JVM 单元测试
 ```
 
 ### 现成轮子
 
 | 库 | 用途 |
 |---|---|
-| `dev.mobile:dadb:1.2.9` | 纯 Kotlin ADB 客户端（含 install/installMultiple） |
+| `dev.mobile:dadb:1.2.9` | 纯 Kotlin ADB 客户端（连接/推拉/安装会话） |
 | `androidx.compose.material3` | UI |
 | `androidx.datastore` | 设备/历史持久化 |
+| `org.conscrypt:conscrypt-android` | TLS 1.3 exportKeyingMaterial（无线调试配对） |
+| CameraX + ZXing | 扫配对二维码 |
 
-底层（ADB 协议、安装会话、split 处理）全部用现成库，只自写编排层与 UI。
+ADB 协议、Sync 协议、安装会话来自现成库；自研部分为编排层、UI、SPAKE2 配对流程与证书生成。
 
 ---
 
@@ -74,53 +128,48 @@ app/src/main/java/com/lh/appsync/
 
 ### What it is
 
-A LAN app-update pusher for multiple Android devices. Update an app on the
-source phone, select it here, and push it to the other two phones over ADB.
+A LAN app-update pusher for multiple Android devices. Update an app on the source
+phone, select it here, and push it to the other phones over ADB; you can also
+diff against a target and pull its newer apps back. Everything stays on your
+local network — no account, no cloud, no third-party server.
 
-Everything stays on your local network — no account, no cloud, no third-party
-server.
+### Highlights
 
-### How it works
+- App list (third-party / system / all) with search, select-all, per-device targets,
+  and a stop button that finishes the current item and keeps completed history.
+- Devices: manual IP:port, LAN scan, Android 11+ wireless-debugging QR pairing, edit
+  name/IP/port, test connection (reads the marketing name).
+- Compare page: diff by versionCode; one-tap chips select a category, **checked items
+  move to the top of the list and the list scrolls back to the top**; push newer local
+  apps or pull newer remote apps back through the system installer.
+- Foreground service + WakeLock + WiFi lock and keep-screen-on during sync.
+- History (max 500) and theme settings.
 
-1. Source device lists all installed third-party apps with versions; check the
-   ones you want to push.
-2. Target devices enable ADB over Wi-Fi (`adb tcpip 5555`) and are added by
-   IPv4 address and port.
-3. The app embeds a pure-Kotlin ADB client (no `adb` binary) and runs
-   `pm install -r` directly on the target.
-4. Every result goes into History: app, version, device, success/failure reason.
-5. Next time you open the app, synced and pending items are clearly shown.
+### ADB key & security
 
-### Why ADB (and not a custom relay)
-
-- All three devices share one LAN; a cloud relay adds no value.
-- `pm install -r` is Android's native install path: in-place upgrade, version
-  downgrade, split APKs all supported.
-- No root required; target devices only need ADB debugging enabled.
-
-### When you have to reconnect
-
-- `adbd` stops listening on TCP after an Android reboot; run `adb tcpip 5555`
-  again on the target.
-- Android 11+ randomizes the wireless-debugging pairing port. This app uses the
-  classic `tcpip 5555` mode, so one-time setup from a computer is enough until
-  the next reboot.
+- The ADB key pair is generated on-device at first launch (`filesDir/adbkey/`) and a
+  self-signed X.509 certificate is created from it for wireless-debugging pairing.
+  Nothing secret is shipped in the APK.
+- Upgrading from ≤ v1.6.3 rotates the old bundled key automatically (the old private
+  key was committed to this public repo): re-pair targets once, and consider clearing
+  authorized ADB keys / resetting wireless debugging on devices paired with old builds.
+- ADB over `tcpip` is plain LAN TCP; only use it on trusted networks.
 
 ### Build
 
-- GitHub Actions (`.github/workflows/build.yml`)
-- Triggered on push to `main` or manual `workflow_dispatch`; artifacts live in
-  the Actions run.
-- Local: `./gradlew assembleDebug`
-- minSdk 26 / targetSdk 35 / JVM 17
+- GitHub Actions runs unit tests, builds the release APK and attaches `SHA256SUMS.txt`.
+- Local: `./gradlew assembleDebug` (Windows: `gradlew.bat assembleDebug`),
+  tests: `./gradlew testDebugUnitTest`.
+- Release builds require `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
+  and fail fast instead of silently falling back to debug signing.
+- minSdk 26 / targetSdk 35 / JVM 17; R8 + resource shrinking enabled (~10 MB APK).
 
 ### Third-party libraries
 
 | Library | Purpose |
 |---|---|
-| `dev.mobile:dadb:1.2.9` | Pure-Kotlin ADB client (`install` / `installMultiple`) |
+| `dev.mobile:dadb:1.2.9` | Pure-Kotlin ADB client |
 | `androidx.compose.material3` | UI |
 | `androidx.datastore` | Persistence for devices and history |
-
-ADB protocol, install sessions and split handling come from existing libraries;
-only the orchestration layer and UI are custom.
+| `org.conscrypt:conscrypt-android` | TLS 1.3 keying material for pairing |
+| CameraX + ZXing | QR pairing scan |

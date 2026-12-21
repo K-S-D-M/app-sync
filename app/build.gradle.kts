@@ -6,6 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// 只有当本次构建命令里包含 Release 任务时才强制要求签名环境变量；
+// 本地 ./gradlew assembleDebug 不受影响。
+val buildingRelease = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+
 android {
     namespace = "com.lh.appsync"
     compileSdk = 35
@@ -14,14 +18,14 @@ android {
         applicationId = "com.lh.appsync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.6.3"
+        versionCode = 19
+        versionName = "1.7.0"
     }
 
     signingConfigs {
         create("release") {
             val storePath = System.getenv("KEYSTORE_FILE")
-            if (storePath != null && File(storePath).exists()) {
+            if (!storePath.isNullOrBlank() && File(storePath).exists()) {
                 storeFile = File(storePath)
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
@@ -32,9 +36,19 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // 开启 R8 混淆压缩 + 资源压缩：release APK 从 22MB+ 明显瘦身
+            isMinifyEnabled = true
+            isShrinkResources = true
             val rel = signingConfigs.getByName("release")
-            signingConfig = if (rel.storeFile != null) rel else signingConfigs.getByName("debug")
+            if (rel.storeFile != null) {
+                signingConfig = rel
+            } else if (buildingRelease) {
+                // 不再静默回退 debug 签名：避免本地打出的“release 包”签名和 CI 不一致导致覆盖安装失败
+                throw GradleException(
+                    "打 release 包需要环境变量 KEYSTORE_FILE / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD；" +
+                        "本地调试请用 assembleDebug。"
+                )
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -56,6 +70,9 @@ android {
                 "META-INF/DEPENDENCIES",
             )
         }
+    }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 }
 
@@ -83,4 +100,7 @@ dependencies {
 
     // ADB client (no adb binary required)
     implementation("dev.mobile:dadb:1.2.9")
+
+    // 单元测试（纯 JVM：差异对比 / 失败归类 / 配对码解析 / SPAKE2 / 证书生成）
+    testImplementation("junit:junit:4.13.2")
 }

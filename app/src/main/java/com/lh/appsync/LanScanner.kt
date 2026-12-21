@@ -1,9 +1,10 @@
 package com.lh.appsync
 
 import android.content.Context
-import android.net.wifi.WifiManager
+import android.net.ConnectivityManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -21,13 +22,24 @@ object LanScanner {
         val isSelf: Boolean = false,
     )
 
-    /** 取本机当前 WiFi 的 IPv4（不是 127.0.0.1） */
+    /**
+     * 取本机当前网络的 IPv4 地址（不是 127.0.0.1）。
+     * 不用已废弃的 WifiManager.connectionInfo.ipAddress（部分 Android 11+ 机型会返回 0，
+     * 且旧 API 在系统限制下需要定位权限）；改用 ConnectivityManager.getLinkProperties，
+     * 官方推荐、无需任何定位权限。
+     */
     fun localIp(context: Context): String? {
-        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return null
-        @Suppress("DEPRECATION")
-        val ip = wm.connectionInfo?.ipAddress ?: 0
-        if (ip == 0) return null
-        return "${ip and 0xff}.${(ip shr 8) and 0xff}.${(ip shr 16) and 0xff}.${(ip shr 24) and 0xff}"
+        return runCatching {
+            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return null
+            val network = cm.activeNetwork ?: return null
+            val props = cm.getLinkProperties(network) ?: return null
+            props.linkAddresses
+                .map { it.address }
+                .filterIsInstance<Inet4Address>()
+                .firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+                ?.hostAddress
+        }.getOrNull()
     }
 
     suspend fun scan(

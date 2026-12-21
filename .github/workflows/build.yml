@@ -6,6 +6,11 @@ on:
     paths-ignore: ['**.md', '.gitignore']
   workflow_dispatch:
 
+# 同一分支有新推送时，取消还在跑的旧构建，避免重复占用
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,8 +29,32 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # 先跑纯 JVM 单元测试（失败直接挡住发布）
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      # 签名 Secret 缺失时给出明确报错，而不是在签名阶段抛难懂的异常
+      - name: Check signing secrets
+        env:
+          SIGN_KEY: ${{ secrets.KEY }}
+          SIGN_ALIAS: ${{ secrets.ALIAS }}
+          SIGN_KS_PASS: ${{ secrets.KS_PASS }}
+          SIGN_KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          missing=""
+          [ -z "$SIGN_KEY" ] && missing="$missing KEY"
+          [ -z "$SIGN_ALIAS" ] && missing="$missing ALIAS"
+          [ -z "$SIGN_KS_PASS" ] && missing="$missing KS_PASS"
+          [ -z "$SIGN_KEY_PASS" ] && missing="$missing KEY_PASS"
+          if [ -n "$missing" ]; then
+            echo "::error::缺少签名 Secret:$missing"
+            exit 1
+          fi
+
       - name: Decode signing keystore
-        run: echo "${{ secrets.KEY }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+        env:
+          SIGN_KEY: ${{ secrets.KEY }}
+        run: echo "$SIGN_KEY" | base64 -d > "$RUNNER_TEMP/release.jks"
 
       - name: Build release APK
         env:
@@ -35,8 +64,17 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASS }}
         run: ./gradlew assembleRelease --stacktrace
 
+      # 输出 APK 的 SHA-256，方便下载后核对完整性（写进 Artifact 与构建日志）
+      - name: Compute APK checksum
+        run: |
+          cd app/build/outputs/apk/release
+          ls -l *.apk
+          sha256sum *.apk | tee SHA256SUMS.txt
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-sync-release
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/SHA256SUMS.txt

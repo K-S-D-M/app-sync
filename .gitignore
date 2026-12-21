@@ -1,9 +1,12 @@
 *.iml
 .gradle/
+.kotlin/
 /local.properties
 /.idea/
 .DS_Store
+# 根目录与各模块的构建产物（旧版只忽略了根 /build，app/build 会变成未跟踪文件）
 /build
+/app/build
 /captures
 .externalNativeBuild
 .cxx

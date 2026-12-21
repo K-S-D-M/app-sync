@@ -1,0 +1,108 @@
+package com.lh.appsync
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.security.KeyPairGenerator
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.security.interfaces.RSAPrivateCrtKey
+
+/** 纯 JVM 单元测试：覆盖不需要 Android 运行环境的逻辑 */
+class LogicTests {
+
+    // ---------- 配对二维码解析 ----------
+    @Test
+    fun parseAdbPairingQr() {
+        val p = WirelessDebugQr.parse("WIFI:T:ADB;S:ADB-PAIR-abc123;P:123456;;")
+        assertNotNull(p)
+        assertEquals("ADB-PAIR-abc123", p!!.serviceName)
+        assertEquals("123456", p.password)
+    }
+
+    @Test
+    fun rejectNonAdbQr() {
+        assertNull(WirelessDebugQr.parse("WIFI:T:WPA;S:mywifi;P:secret;;"))
+        assertNull(WirelessDebugQr.parse("https://example.com"))
+    }
+
+    // ---------- 安装失败归类 ----------
+    @Test
+    fun classifyInstallFailures() {
+        assertEquals(
+            InstallFailures.Kind.SIGNATURE_MISMATCH,
+            InstallFailures.classify("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package x signatures do not match]").kind,
+        )
+        assertEquals(
+            InstallFailures.Kind.VERSION_DOWNGRADE,
+            InstallFailures.classify("Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]").kind,
+        )
+        assertEquals(
+            InstallFailures.Kind.INSUFFICIENT_STORAGE,
+            InstallFailures.classify("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]").kind,
+        )
+        assertEquals(
+            InstallFailures.Kind.NO_MATCHING_ABIS,
+            InstallFailures.classify("Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries]").kind,
+        )
+        assertEquals(
+            InstallFailures.Kind.CONNECTION,
+            InstallFailures.classify("java.net.SocketTimeoutException: timeout").kind,
+        )
+        assertEquals(InstallFailures.Kind.OTHER, InstallFailures.classify("something else").kind)
+    }
+
+    // ---------- 远端包列表解析与对比 ----------
+    @Test
+    fun parseRemotePackages() {
+        val raw = """
+            package:com.example.a versionCode:12
+            package:com.example.b versionCode:345
+            garbage line
+        """.trimIndent()
+        val map = DeviceCompare.parseRemotePackages(raw)
+        assertEquals(2, map.size)
+        assertEquals(12L, map["com.example.a"])
+        assertEquals(345L, map["com.example.b"])
+    }
+
+    @Test
+    fun compareKinds() {
+        fun app(pkg: String, code: Long) = AppEntry(pkg, pkg, "1.0", code, false, emptyList(), 0L)
+        val local = listOf(app("a", 10), app("b", 5), app("c", 7), app("d", 1))
+        val remote = mapOf("a" to 10L, "b" to 3L, "c" to 9L, "e" to 2L)
+        val kinds = DeviceCompare.compare(local, remote).associate { it.packageName to it.kind }
+        assertEquals(DeviceCompare.DiffKind.SAME, kinds["a"])
+        assertEquals(DeviceCompare.DiffKind.LOCAL_NEWER, kinds["b"])
+        assertEquals(DeviceCompare.DiffKind.REMOTE_NEWER, kinds["c"])
+        assertEquals(DeviceCompare.DiffKind.ONLY_LOCAL, kinds["d"])
+        assertEquals(DeviceCompare.DiffKind.ONLY_REMOTE, kinds["e"])
+    }
+
+    // ---------- SPAKE2 自检（Alice/Bob 密钥一致 + 错误密码不一致 + 2B 向量） ----------
+    @Test
+    fun spake2SelfTest() {
+        val out = Spake2.selfTest()
+        assertTrue(out, out.contains("OK"))
+        assertTrue(out, out.contains("alice/bob key match: true"))
+        assertTrue(out, out.contains("wrong pwd mismatch: true"))
+    }
+
+    // ---------- 自签证书生成：能被 JDK 解析、公钥与私钥匹配、签名可验证 ----------
+    @Test
+    fun selfSignedCertIsValid() {
+        val kp = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.genKeyPair()
+        val pem = AdbCert.generatePem(kp.private as RSAPrivateCrtKey)
+        assertTrue(pem.startsWith("-----BEGIN CERTIFICATE-----"))
+        val cert = CertificateFactory.getInstance("X.509")
+            .generateCertificate(ByteArrayInputStream(pem.toByteArray())) as X509Certificate
+        assertEquals(kp.public, cert.publicKey)
+        cert.verify(kp.public) // 用公钥验证签名，不抛异常即通过
+        assertTrue(cert.subjectX500Principal.name.contains("CN=AppSync ADB"))
+        assertFalse(cert.notAfter.before(cert.notBefore))
+    }
+}

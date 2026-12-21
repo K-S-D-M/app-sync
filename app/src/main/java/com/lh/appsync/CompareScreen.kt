@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 /** 对比页：本机 vs 某台目标设备 */
 @Composable
@@ -29,7 +31,18 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
     val comparing by vm.comparing.collectAsState()
     val hint by vm.compareHint.collectAsState()
     val busy by vm.busy.collectAsState()
+    val stopping by vm.stopping.collectAsState()
     val progress by vm.progress.collectAsState()
+
+    // 列表滚动状态：一键勾选后把列表滚回顶部，让“被拉到顶部的已勾选项”立刻出现在眼前
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    /** 一键勾选某几类差异，然后把列表滚到顶部（勾选项会被排到最前面，见 displayed） */
+    val selectByChip: (Set<DeviceCompare.DiffKind>) -> Unit = { kinds ->
+        vm.selectCompareByKinds(items, kinds)
+        scope.launch { listState.scrollToItem(0) }
+    }
 
     val pushable = remember(items) {
         items.filter { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
@@ -102,31 +115,39 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AssistChip(
-                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.LOCAL_NEWER, DeviceCompare.DiffKind.ONLY_LOCAL, DeviceCompare.DiffKind.REMOTE_NEWER, DeviceCompare.DiffKind.ONLY_REMOTE)) },
+                onClick = { selectByChip(setOf(DeviceCompare.DiffKind.LOCAL_NEWER, DeviceCompare.DiffKind.ONLY_LOCAL, DeviceCompare.DiffKind.REMOTE_NEWER, DeviceCompare.DiffKind.ONLY_REMOTE)) },
                 label = { Text("一键全选可同步 ${pushable.size + pullable.size}") },
                 leadingIcon = { Icon(Icons.Default.DoneAll, null, Modifier.size(16.dp)) },
             )
             AssistChip(
-                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.LOCAL_NEWER)) },
+                onClick = { selectByChip(setOf(DeviceCompare.DiffKind.LOCAL_NEWER)) },
                 label = { Text("同应用更新 $nNewer") },
                 leadingIcon = { Icon(Icons.Default.ArrowUpward, null, Modifier.size(16.dp)) },
             )
             AssistChip(
-                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.ONLY_LOCAL)) },
+                onClick = { selectByChip(setOf(DeviceCompare.DiffKind.ONLY_LOCAL)) },
                 label = { Text("仅本机独有 $nOnlyLocal") },
                 leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
             )
             AssistChip(
-                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.REMOTE_NEWER)) },
+                onClick = { selectByChip(setOf(DeviceCompare.DiffKind.REMOTE_NEWER)) },
                 label = { Text("对方更新 拉回 ${items.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }}") },
                 leadingIcon = { Icon(Icons.Default.ArrowDownward, null, Modifier.size(16.dp)) },
             )
             AssistChip(
-                onClick = { vm.selectCompareByKinds(items, setOf(DeviceCompare.DiffKind.ONLY_REMOTE)) },
+                onClick = { selectByChip(setOf(DeviceCompare.DiffKind.ONLY_REMOTE)) },
                 label = { Text("仅对方独有 ${items.count { it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }}") },
                 leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
             )
-            TextButton(onClick = { vm.clearCompareSelection() }) { Text("清空") }
+            TextButton(onClick = { vm.clearCompareSelection(); scope.launch { listState.scrollToItem(0) } }) { Text("清空") }
+        }
+        if (selected.isNotEmpty()) {
+            Text(
+                "已勾选 ${selected.size} 项已自动排到列表顶部",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
         }
 
         if (progress != null) {
@@ -139,12 +160,20 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             )
         }
 
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            items(items, key = { it.packageName }) { it ->
+        // 已勾选的项排到列表最前面（组内保持原有顺序），配合 animateItem 平滑移动
+        val displayed = remember(items, selected) {
+            val (picked, rest) = items.partition { it.packageName in selected }
+            picked + rest
+        }
+
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            items(displayed, key = { it.packageName }) { it ->
                 val checked = it.packageName in selected
                 val canSync = it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL ||
                     it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE
-                CompareRow(it, checked, canSync) { if (canSync) vm.toggleCompare(it.packageName) }
+                Box(Modifier.animateItem()) {
+                    CompareRow(it, checked, canSync) { if (canSync) vm.toggleCompare(it.packageName) }
+                }
             }
             item { Spacer(Modifier.height(80.dp)) }
         }
@@ -167,15 +196,16 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                         if (pullSelected > 0) append("拉回 $pullSelected 项")
                         if (pushSelected == 0 && pullSelected == 0) append("同步")
                     }
-                    Text(if (busy) "同步中…" else label)
+                    Text(if (busy) (if (stopping) "正在停止…" else "同步中…") else label)
                 }
                 if (busy) {
                     OutlinedButton(
                         onClick = { vm.stopSync() },
+                        enabled = !stopping,
                         modifier = Modifier.height(48.dp),
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("停止") }
+                    ) { Text(if (stopping) "正在停止…" else "停止") }
                 }
             }
         }

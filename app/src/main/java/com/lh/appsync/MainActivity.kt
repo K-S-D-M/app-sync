@@ -2,8 +2,13 @@
 
 package com.lh.appsync
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,10 +37,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.SimpleDateFormat
@@ -70,6 +78,26 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         toast?.let { snackbar.showSnackbar(it); vm.consumeToast() }
     }
 
+    // Android 13+ 通知权限：不申请的话“安装失败通知”和同步进度通知都会被系统静默丢弃
+    val appCtx = LocalContext.current
+    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val granted = ContextCompat.checkSelfPermission(
+                appCtx, Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // 同步/拉取期间保持主设备屏幕常亮（双保险：前台服务里还有 WakeLock + WiFi 锁）
+    val busyForScreen by vm.busy.collectAsState()
+    val view = LocalView.current
+    DisposableEffect(busyForScreen) {
+        view.keepScreenOn = busyForScreen
+        onDispose { view.keepScreenOn = false }
+    }
+
     guide?.let { ConnectGuideDialog(it) { vm.dismissGuide() } }
     val failure by vm.failureNotice.collectAsState()
     val busyGlobal by vm.busy.collectAsState()
@@ -82,6 +110,14 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${f.appLabel} → ${f.deviceName}", style = MaterialTheme.typography.titleSmall)
                     Text(f.info.detail, style = MaterialTheme.typography.bodySmall)
+                    if (f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
+                        // 明确提醒数据会被清空：卸载对方应用 = 该应用在对方手机上的数据全部删除
+                        Text(
+                            "⚠ 点「卸载对方并重装」会先卸载对方手机上的这个应用，它在对方手机里的数据（登录状态、设置、本地记录等）会被清空，且无法恢复。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     if (f.rawMessage.isNotBlank()) {
                         Text(
                             "原始报错：${f.rawMessage.trim().take(180)}",
@@ -227,6 +263,7 @@ fun AppsTab(vm: SyncViewModel) {
     val apps by vm.apps.collectAsState()
     val selected by vm.selected.collectAsState()
     val busy by vm.busy.collectAsState()
+    val stopping by vm.stopping.collectAsState()
     val progress by vm.progress.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
 
@@ -332,7 +369,8 @@ fun AppsTab(vm: SyncViewModel) {
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "${p.currentApp} → ${p.currentDevice}",
+                        if (stopping) "正在停止：等当前这一项装完就停…"
+                        else "${p.currentApp} → ${p.currentDevice}",
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -384,7 +422,8 @@ fun AppsTab(vm: SyncViewModel) {
                     }
                     val picked = selectedDeviceIds.size
                     Text(
-                        if (busy) "同步中…"
+                        if (busy && stopping) "正在停止…"
+                        else if (busy) "同步中…"
                         else if (picked == 0) "开始同步（${selected.size}）"
                         else "开始同步（${selected.size} → ${picked} 台）",
                     )
@@ -392,10 +431,11 @@ fun AppsTab(vm: SyncViewModel) {
                 if (busy) {
                     OutlinedButton(
                         onClick = { vm.stopSync() },
+                        enabled = !stopping,
                         modifier = Modifier.height(48.dp),
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("停止") }
+                    ) { Text(if (stopping) "正在停止…" else "停止") }
                 }
             }
         }
