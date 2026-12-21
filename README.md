@@ -25,7 +25,8 @@
   可扫「无线调试配对二维码」自动配对；设备支持改名 / 改 IP / 改端口；「测试连接」会读取
   对方销售名（如 `ro.product.marketname`）并自动显示在设备卡片上。
 - **对比页**：读取对方第三方应用版本，与本机逐项对比（本机更新 / 仅本机 / 对方更新 /
-  仅对方）；芯片一键勾选某类差异，**已勾选的项自动排到列表顶部并滚回顶部**；
+  仅对方）；顶部搜索框可按应用名或包名过滤，芯片只勾选搜索结果里的对应项；芯片一键勾选某类差异，
+  **已勾选的项自动排到列表顶部并滚回顶部**；
   可推送、可反向拉回（从对方 `pm path` 拉取 APK，再交给系统安装器确认安装）。
 - **历史页**：每次推送 / 拉回的结果与中文失败原因，最多保留 500 条。
 - **设置**：跟随系统 / 浅色 / 深色主题；使用引导页。
@@ -99,7 +100,7 @@ app/src/main/java/com/lh/appsync/
   Spake2.java           Ed25519 群上的 SPAKE2 实现
   WirelessDebugPairing.kt  配对二维码解析
   LanScanner.kt         局域网 /24 端口扫描
-  CompareScreen.kt      对比页（一键勾选 + 已选项置顶）
+  CompareScreen.kt      对比页（搜索过滤 + 一键勾选 + 已选项置顶）
   QrScanScreen.kt       扫码页
   HelpScreen.kt         使用引导
   DeviceCompare.kt      版本差异计算
@@ -139,7 +140,8 @@ local network — no account, no cloud, no third-party server.
   and a stop button that finishes the current item and keeps completed history.
 - Devices: manual IP:port, LAN scan, Android 11+ wireless-debugging QR pairing, edit
   name/IP/port, test connection (reads the marketing name).
-- Compare page: diff by versionCode; one-tap chips select a category, **checked items
+- Compare page: diff by versionCode; a search box filters by app name or package name and
+  chips only select matching results; one-tap chips select a category, **checked items
   move to the top of the list and the list scrolls back to the top**; push newer local
   apps or pull newer remote apps back through the system installer.
 - Foreground service + WakeLock + WiFi lock and keep-screen-on during sync.

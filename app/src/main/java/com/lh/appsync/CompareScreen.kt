@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -38,9 +39,21 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    /** 一键勾选某几类差异，然后把列表滚到顶部（勾选项会被排到最前面，见 displayed） */
+    // 搜索关键字：按应用名或包名过滤对比列表（用 rememberSaveable 保存，旋转屏幕不丢）
+    var query by rememberSaveable { mutableStateOf("") }
+    // 去掉首尾空格后的关键字；为空表示不过滤
+    val keyword = query.trim()
+    // 搜索命中的列表：顶部汇总仍显示全量统计，芯片和下方列表只作用于命中项
+    val filtered = remember(items, keyword) {
+        if (keyword.isEmpty()) items
+        else items.filter {
+            it.label.contains(keyword, ignoreCase = true) || it.packageName.contains(keyword, ignoreCase = true)
+        }
+    }
+
+    /** 一键勾选某几类差异（只勾当前搜索结果里命中的项，避免选中看不见的应用），然后把列表滚到顶部（勾选项会被排到最前面，见 displayed） */
     val selectByChip: (Set<DeviceCompare.DiffKind>) -> Unit = { kinds ->
-        vm.selectCompareByKinds(items, kinds)
+        vm.selectCompareByKinds(filtered, kinds)
         scope.launch { listState.scrollToItem(0) }
     }
 
@@ -106,8 +119,37 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             }
         }
 
-        val nNewer = items.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER }
-        val nOnlyLocal = items.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
+        // 对比页搜索框：按应用名/包名筛选，应用多的时候不用再逐个翻找
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            placeholder = { Text("搜索应用名或包名", style = MaterialTheme.typography.bodyMedium) },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "清空搜索") }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+        if (keyword.isNotEmpty()) {
+            Text(
+                "搜索到 ${filtered.size} 项（共 ${items.size} 项）；下方芯片只勾选搜索结果",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+        }
+
+        // 芯片上的数量基于搜索结果（没搜索时等于全量），所见即所选
+        val nNewer = filtered.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER }
+        val nOnlyLocal = filtered.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
+        val nRemoteNewer = filtered.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }
+        val nOnlyRemote = filtered.count { it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }
+        val nSyncable = filtered.count { it.kind != DeviceCompare.DiffKind.SAME }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                 .horizontalScroll(rememberScrollState()),
@@ -116,7 +158,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
         ) {
             AssistChip(
                 onClick = { selectByChip(setOf(DeviceCompare.DiffKind.LOCAL_NEWER, DeviceCompare.DiffKind.ONLY_LOCAL, DeviceCompare.DiffKind.REMOTE_NEWER, DeviceCompare.DiffKind.ONLY_REMOTE)) },
-                label = { Text("一键全选可同步 ${pushable.size + pullable.size}") },
+                label = { Text("一键全选可同步 $nSyncable") },
                 leadingIcon = { Icon(Icons.Default.DoneAll, null, Modifier.size(16.dp)) },
             )
             AssistChip(
@@ -131,19 +173,22 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             )
             AssistChip(
                 onClick = { selectByChip(setOf(DeviceCompare.DiffKind.REMOTE_NEWER)) },
-                label = { Text("对方更新 拉回 ${items.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }}") },
+                label = { Text("对方更新 拉回 $nRemoteNewer") },
                 leadingIcon = { Icon(Icons.Default.ArrowDownward, null, Modifier.size(16.dp)) },
             )
             AssistChip(
                 onClick = { selectByChip(setOf(DeviceCompare.DiffKind.ONLY_REMOTE)) },
-                label = { Text("仅对方独有 ${items.count { it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }}") },
+                label = { Text("仅对方独有 $nOnlyRemote") },
                 leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
             )
             TextButton(onClick = { vm.clearCompareSelection(); scope.launch { listState.scrollToItem(0) } }) { Text("清空") }
         }
         if (selected.isNotEmpty()) {
+            // 搜索时部分已勾选项可能被过滤掉，这里区分“总勾选数”和“当前结果里可见的勾选数”
+            val shownSelected = if (keyword.isEmpty()) selected.size else selected.count { p -> filtered.any { it.packageName == p } }
             Text(
-                "已勾选 ${selected.size} 项已自动排到列表顶部",
+                if (keyword.isEmpty()) "已勾选 ${selected.size} 项已自动排到列表顶部"
+                else "已勾选 ${selected.size} 项，其中 $shownSelected 项在当前搜索结果中并排到顶部",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
@@ -160,13 +205,27 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             )
         }
 
-        // 已勾选的项排到列表最前面（组内保持原有顺序），配合 animateItem 平滑移动
-        val displayed = remember(items, selected) {
-            val (picked, rest) = items.partition { it.packageName in selected }
+        // 在搜索结果内把已勾选的项排到最前面（组内保持原有顺序），配合 animateItem 平滑移动
+        val displayed = remember(filtered, selected) {
+            val (picked, rest) = filtered.partition { it.packageName in selected }
             picked + rest
         }
+        // 关键字变化后滚回顶部，避免停留在旧列表的底部位置
+        LaunchedEffect(keyword) { listState.scrollToItem(0) }
 
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            // 搜索无结果或列表为空时给出提示，而不是一片空白
+            if (displayed.isEmpty()) {
+                item(key = "__empty__") {
+                    Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (keyword.isNotEmpty()) "没有匹配“$keyword”的应用" else "没有可显示的应用",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             items(displayed, key = { it.packageName }) { it ->
                 val checked = it.packageName in selected
                 val canSync = it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL ||
