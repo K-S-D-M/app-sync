@@ -21,7 +21,8 @@
 
 - **应用页**：列出已安装应用（第三方 / 系统 / 全部），带版本号与体积；可搜索、全选；
   选择「发送到」哪几台设备后一键推送，同步中可停止。
-- **设备页**：手动添加 IP:端口；扫描同一 WiFi 网段里开着 ADB 端口的设备；Android 11+
+- **设备页**：手动添加 IP:端口；扫描同一 WiFi 网段里开着 ADB 端口的设备并**逐个验证 ADB 可用性**
+  （标出 ✓ 可用 / ✗ 不可连，显示销售名与 Android 版本，可一键添加全部可用设备）；Android 11+
   可扫「无线调试配对二维码」自动配对；设备支持改名 / 改 IP / 改端口；「测试连接」会读取
   对方销售名（如 `ro.product.marketname`）并自动显示在设备卡片上。
   - **热点 IP 引导**：设备页顶部卡片显示本机 WiFi IP 与网关（连对方热点时网关就是对方手机 IP），
@@ -46,7 +47,7 @@
    - split APK：`install-create` → `install-write`（逐个流式写入）→ `install-commit`，
      并读取真实报错文本，用于归类失败原因（签名不一致、版本降级、空间不足、ABI 不兼容…）；
 4. 每次安装结果写入「历史」；签名冲突时可「卸载对方并重装」（**会清空对方该应用数据**，
-   弹窗里有明确警告）；
+   弹窗里有明确警告，**30 秒内未点确定则默认跳过重装**，不改动对方旧包、不卡住其它设备）；
 5. 对比页可反向拉取：本机向对方 `pm path` → 拉取 APK → 提交系统 `PackageInstaller` 弹窗安装。
 
 > 注意：`-r` 只能覆盖安装，**不能降级**（系统返回 `INSTALL_FAILED_VERSION_DOWNGRADE`）；
@@ -81,9 +82,14 @@
     SPAKE2 自检 / 自签证书生成）
   - 打 release 包需要环境变量：`KEYSTORE_FILE`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`；
     缺省时不会静默回退 debug 签名，而是直接报错提示。
-- minSdk 26 / targetSdk 35 / JVM 17；release 开启 R8 + 资源压缩（约 10 MB）。
+- minSdk 26 / targetSdk 35 / JVM 17；release 开启 R8 + 资源压缩，仅打包 `arm64-v8a` ABI（约 4.2 MB）。
 - 需要权限：相机（扫配对码）、通知（Android 13+ 进度/失败提醒）、前台服务（dataSync）、
   WakeLock；网络权限仅用于局域网。不再申请定位权限。
+
+### 维护约定（文档与 CLI 同步）
+
+> 每次功能 / 设置 / 接口更新，必须同步更新对应文档与命令行，详见 [AGENT_API.md](AGENT_API.md) §2.7。
+> 新增设置项 → `cli/appsync` 的 `settings` 子命令 + `CLI.md` + `AGENT_API.md`；新增接口 → `AGENT_API.md` + `CLI.md`。
 
 ### 目录结构
 
@@ -152,18 +158,23 @@ local network — no account, no cloud, no third-party server.
 
 - App list (third-party / system / all) with search, select-all, per-device targets,
   and a stop button that finishes the current item and keeps completed history.
-- Devices: manual IP:port, LAN scan, Android 11+ wireless-debugging QR pairing, edit
-  name/IP/port, test connection (reads the marketing name). The network card shows the
-  device's Wi-Fi IP and the gateway (= the hotspot phone's IP) with one-tap "add gateway
-  as device"; a guide dialog explains how to find that IP. If a VPN / proxy TUN interface
-  is active (fake-ip range 198.18.0.0/15), a dialog recommends turning it off and offers
-  an "attempt bypass" scan bound to the real Wi-Fi network.
+- Devices: manual IP:port, LAN scan with per-device ADB availability verification
+  (✓ reachable / ✗ unreachable, marketing name and Android version, one-tap add all
+  available), Android 11+ wireless-debugging QR pairing, edit name/IP/port, test connection
+  (reads the marketing name). The network card shows the device's Wi-Fi IP and the gateway
+  (= the hotspot phone's IP) with one-tap "add gateway as device"; a guide dialog explains
+  how to find that IP. If a VPN / proxy TUN interface is active (fake-ip range
+  198.18.0.0/15), a dialog recommends turning it off and offers an "attempt bypass" scan
+  bound to the real Wi-Fi network.
 - Compare page: diff by versionCode; a search box filters by app name or package name and
   chips only select matching results; one-tap chips select a category, **checked items
   move to the top of the list and the list scrolls back to the top**; push newer local
   apps or pull newer remote apps back through the system installer.
 - Foreground service + WakeLock + WiFi lock and keep-screen-on during sync.
-- History (max 500) and theme settings.
+- History (max 500), runtime logs (filter / clear / export), theme settings, and an
+  on-device Agent HTTP API + local `appsync` CLI covering every operation (see `AGENT_API.md`, `CLI.md`).
+- Signature-conflict reinstall dialog auto-skips after 30s if not confirmed (keeps the
+  target's existing app untouched).
 
 ### ADB key & security
 
@@ -182,7 +193,7 @@ local network — no account, no cloud, no third-party server.
   tests: `./gradlew testDebugUnitTest`.
 - Release builds require `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
   and fail fast instead of silently falling back to debug signing.
-- minSdk 26 / targetSdk 35 / JVM 17; R8 + resource shrinking enabled (~10 MB APK).
+- minSdk 26 / targetSdk 35 / JVM 17; R8 + resource shrinking enabled, `arm64-v8a` only (~4.2 MB APK).
 
 ### Third-party libraries
 

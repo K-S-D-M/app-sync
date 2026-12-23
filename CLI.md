@@ -1,6 +1,8 @@
 # AppSync CLI — 外部 Agent 调用说明
 
 > 本文件供**外部 Agent**阅读：按下面的方式，在手机本地通过命令行调用 AppSync 的全部能力（同步应用、扫描连接设备、管理设备、更改设置、查看日志/历史等）。
+>
+> **同步约定**：App 每新增 / 修改一个设置项或功能，都会同步新增对应的 `appsync` 子命令并更新本文件；命令与本文件保持一一对应（详见 `AGENT_API.md` §2.7）。
 
 ## 1. 这是什么
 
@@ -90,7 +92,11 @@ appsync help
 | 「把对方手机加进来」 | `appsync devices add <对方IP>` |
 | 「只发某一个应用」 | `appsync sync packages=<包名>` |
 | 「改成深色模式」 | `appsync settings set theme=DARK` |
+| 「改一下服务端口」 | `appsync settings set port=1146` |
+| 「关闭 / 开启后台接口」 | `appsync settings set agentEnabled=false` / `true` |
+| 「重置访问 token」 | `appsync settings set rotateToken=true` |
 | 「同步失败了，查下原因」 | `appsync logs 50` / `appsync history 50` |
+| 「清空日志 / 历史」 | `appsync logs clear` / `appsync history clear` |
 | 「停止同步」 | `appsync stop` |
 
 ## 6. 底层 HTTP 接口（进阶）

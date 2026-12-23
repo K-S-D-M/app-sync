@@ -66,9 +66,9 @@
 1. 打开 AppSync → **设置 → Agent 外部接口**，打开开关。
 2. 记下显示的**访问地址**（如 `http://192.168.43.10:1145`）和 **Bearer Token**；Token 可一键复制或重置（重置后旧 Token 立即失效）。
 3. 服务以 Android 前台服务常驻，通知栏显示「Agent 接口运行中」；关闭开关即停止服务。
-4. 所有请求必须带鉴权，二选一：
-   - 请求头 `Authorization: Bearer <token>`（推荐）
-   - 或 URL 参数 `?token=<token>`
+4. 鉴权规则：
+   - **本机回环（`127.0.0.1` / `::1`）免 token**：手机本地直接执行 `appsync` 命令或 `curl http://127.0.0.1:1145/...` 即可，开箱即用。
+   - **局域网（其它设备）调用必须带鉴权**，二选一：请求头 `Authorization: Bearer <token>`（推荐），或 URL 参数 `?token=<token>`。
 5. 端口默认 `1145`，可在设置页修改（1024–65535）。**仅监听同一 WiFi / 热点局域网**，不放公网。
 
 > 安全提示：该接口等同于「本机 AppSync 的操作权」，Token 只保存在本机，不要外泄；只在可信 WiFi 下开启，用毕可关闭开关。
@@ -86,37 +86,59 @@ AppSync 在本机局域网提供 HTTP 接口：
   返回 JSON 中的 success / total / records 即为结果。
 ```
 
-### 2.3 接口一览
+### 2.3 接口一览（与 CLI 一一对应）
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| `GET` | `/` 或 `/status` | 服务信息：版本、端口、设备数、应用数、是否同步中、本机 IP |
-| `GET` | `/health` | 健康检查 |
-| `GET` | `/devices` | 已添加设备列表 |
-| `POST` | `/devices` | 添加设备，body `{"name":"...","host":"192.168.43.1","port":5555}` |
-| `GET` | `/apps` | 本机应用列表，`?filter=third_party\|system\|all` |
-| `GET` | `/scan` | 扫描局域网并逐个验证 ADB 可用性，`?ports=5555,5000-5010` |
-| `POST` | `/connect` | 测试连接，body `{"host":"...","port":5555}` |
-| `POST` | `/sync` | **核心：推送应用**，body 见下 |
-| `POST` | `/command` | 语义化命令入口 `{"action":"sync_apps"}`（也支持 `scan` / `stop`） |
-| `POST` | `/stop` | 请求停止当前同步（当前安装项完成后退出） |
-| `GET` | `/logs` | 运行日志，`?limit=100` |
-| `GET` | `/history` | 同步历史，`?limit=100` |
+| 方法 | 路径 | 说明 | 对应 CLI |
+|---|---|---|---|
+| `GET` | `/` 或 `/status` | 服务信息：版本、端口、设备数、应用数、是否同步中、本机 IP | `appsync status` |
+| `GET` | `/health` | 健康检查 | `appsync health` |
+| `GET` | `/scan` | 扫描局域网并逐个验证 ADB 可用性，`?ports=5555,5000-5010` | `appsync scan [端口串]` |
+| `POST` | `/connect` | 测试连接，body `{"host":"...","port":5555}` | `appsync connect <IP> [端口]` |
+| `GET` | `/devices` | 已添加设备列表（含 `id`） | `appsync devices` |
+| `POST` | `/devices` | 添加设备 `{"name":"...","host":"192.168.43.1","port":5555}`；或 `action=update` / `delete` 改删 | `appsync devices add/update/enable/disable/delete` |
+| `PUT` | `/devices` | 按 `id` 改设备（name/host/port/enabled） | `appsync devices update` |
+| `DELETE` | `/devices?id=...` | 按 `id` 删设备 | `appsync devices delete` |
+| `GET` | `/apps` | 本机应用列表，`?filter=third_party\|system\|all` | `appsync apps [filter]` |
+| `POST` | `/sync` | **核心：推送应用**，body 见下 | `appsync sync [k=v ...]` |
+| `POST` | `/command` | 语义化命令入口 `{"action":"sync_apps"}`（也支持 `scan` / `stop`） | `appsync command <action>` |
+| `POST` | `/stop` | 请求停止当前同步（当前安装项完成后退出） | `appsync stop` |
+| `GET` | `/logs` | 运行日志，`?limit=100` | `appsync logs [条数]` |
+| `DELETE` | `/logs` | 清空运行日志 | `appsync logs clear` |
+| `GET` | `/history` | 同步历史，`?limit=100` | `appsync history [条数]` |
+| `DELETE` | `/history` | 清空同步历史 | `appsync history clear` |
+| `GET` | `/settings` | 当前设置：主题、端口、服务开关、token、本机 IP、运行状态 | `appsync settings` |
+| `POST` | `/settings` | 修改设置，body 见下 | `appsync settings set <k=v>` |
+| `POST` | `/service` | 服务自身控制 `{"action":"restart"\|"stop"}` | `appsync service restart/stop` |
 
-### 2.4 `POST /sync` 与 `POST /command` 参数
+### 2.4 请求参数
+
+**`POST /sync` 与 `POST /command`**
 
 ```json
 {
   "packages": ["com.example.app1", "com.example.app2"],
-  "deviceIds": ["设备ID1"]
+  "deviceIds": ["设备ID1"],
+  "filter": "third_party"
 }
 ```
 
 - `packages`：要推送的包名数组；**省略或空数组 = 全部第三方应用**。
 - `deviceIds`：目标设备 ID 数组（可从 `GET /devices` 获取）；**省略或空数组 = 全部已启用设备**。
+- `filter`：`third_party`（默认）或 `all`（含系统应用）。
 - 返回：`{"ok":true,"success":12,"total":13,"stopped":false,"records":[...]}`。
 
 `POST /command` 支持 `action`：`sync_apps`（等同 `/sync`，也接受 `send_apps`、`同步应用`、`同步手机的应用`）、`scan`、`stop`。
+
+**`POST /settings`**（每项可单独或组合传；改 `port` / `rotateToken` 会自动重启服务）
+
+| 字段 | 取值 | 说明 |
+|---|---|---|
+| `theme` | `SYSTEM` / `LIGHT` / `DARK` | 应用主题 |
+| `port` | `1024`–`65535` | 后台服务端口，改动后自动重启 |
+| `agentEnabled` | `true` / `false` | 开启 / 关闭后台服务 |
+| `rotateToken` | `true` | 重置 Bearer Token，旧 Token 立即失效并重启服务 |
+
+返回 `{"ok":true,"changed":[...],"theme":...,"agentPort":...,"agentEnabled":...,"restarting":true?}`。
 
 ### 2.5 curl 示例
 
@@ -147,7 +169,24 @@ curl -H "$AUTH" -H "Content-Type: application/json" \
 # 6. 查看运行日志 / 停止同步
 curl -H "$AUTH" "$HOST/logs?limit=50"
 curl -H "$AUTH" -X POST "$HOST/stop"
+
+# 7. 查看与修改设置（主题 / 端口 / 服务开关 / 重置 token）
+curl -H "$AUTH" "$HOST/settings"
+curl -H "$AUTH" -H "Content-Type: application/json" -X POST "$HOST/settings" \
+  -d '{"theme":"DARK","agentEnabled":true}'
+curl -H "$AUTH" -H "Content-Type: application/json" -X POST "$HOST/settings" \
+  -d '{"port":1146,"rotateToken":true}'
+
+# 8. 服务控制 / 清空日志与历史 / 设备改删
+curl -H "$AUTH" -H "Content-Type: application/json" -X POST "$HOST/service" -d '{"action":"restart"}'
+curl -H "$AUTH" -X DELETE "$HOST/logs"
+curl -H "$AUTH" -X DELETE "$HOST/history"
+curl -H "$AUTH" -H "Content-Type: application/json" -X POST "$HOST/devices" \
+  -d '{"action":"update","id":"设备ID","name":"新名称","enabled":false}'
+curl -H "$AUTH" -X DELETE "$HOST/devices?id=设备ID"
 ```
+
+> 手机本地执行时可用 `appsync <命令>` 代替以上 `curl`，无需 token；见 `CLI.md`。
 
 ### 2.6 实现说明
 
@@ -155,6 +194,22 @@ curl -H "$AUTH" -X POST "$HOST/stop"
 - 同步任务串行互斥：已有同步在进行时返回 `409 Conflict`，避免并发推送互相干扰。
 - 同步过程复用 `SyncEngine` / `DeviceStore` / `AppScanner2` / `AdbClient`，与 UI 完全解耦，同步结果同样写入历史与运行日志。
 - 参考的类似开源项目：`Cazriel/mcp-server`（Android 端本地 MCP HTTP 服务）、`termux-mcp`、`agent-droid-bridge`；本实现选择更轻量的自定义 REST 风格，专供 AppSync 自身能力。
+
+### 2.7 更新同步规范（每次改动必做）
+
+> **约定：任何功能、设置项、接口的新增或修改，都必须同步更新对应文档与命令行，不允许代码先行、文档滞后。**
+
+一次更新至少检查并同步以下清单：
+
+| 改动内容 | 必须同步 |
+|---|---|
+| 新增 / 修改**设置项**（含主题、端口、服务开关等） | `cli/appsync` 的 `settings` 子命令 + `CLI.md` 设置表 + `AGENT_API.md` `POST /settings` 字段表 + 应用内设置页 |
+| 新增 / 修改 **HTTP 接口** | `AGENT_API.md` §2.3 接口一览表 + §2.4 参数 + §2.5 curl 示例 |
+| 新增 / 修改 **CLI 命令** | `cli/appsync` 的 `usage()` + 实现分支 + `CLI.md` 命令速查与意图映射 |
+| 新增 / 修改**用户可见功能** | `README.md`（中英功能一览/工作方式）+ `AGENT_API.md` §1.2 + 应用内 `HelpScreen.kt` |
+| 版本号 / 构建变更 | `app/build.gradle.kts` + `README.md` 构建说明 |
+
+校验标准：文档中列出的每个设置项/命令，都能在 `cli/appsync` 中找到对应实现；`cli/appsync` 中每个命令，都能在 `CLI.md` 与 `AGENT_API.md` 中查到说明。
 
 ---
 
