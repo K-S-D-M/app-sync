@@ -93,7 +93,7 @@
     <string name="devices_scanning">Scanning…</string>
     <string name="devices_verifying">Verifying…</string>
     <string name="devices_scan">Scan</string>
-    <string name="devices_scan_ports_label">Scan ports (default 5555; multiple allowed: 5555,37xxx or 5000-5010)</string>
+    <string name="devices_scan_ports_label">Scan ports (default 5555; multiple allowed: 5555,37xxx or 5000–5010)</string>
     <plurals name="devices_add_all_available">
         <item quantity="one">Add all available devices (%1$d)</item>
         <item quantity="other">Add all available devices (%1$d)</item>
@@ -229,7 +229,7 @@
     <string name="settings_help_home_start_button">The bottom button shows \"Start sync (apps → devices)\". While syncing it becomes \"Syncing…\", with a red \"Stop\" button beside it.</string>
     <string name="settings_help_devices_title">2. Devices: add the peer phone</string>
     <string name="settings_help_devices_requirements">The peer phone needs \"USB debugging\" or \"Wireless debugging\" enabled in Developer options; on Android 11+ wireless debugging is recommended.</string>
-    <string name="settings_help_devices_scan">\"Scan\": scans the same WiFi/hotspot subnet for devices with an open ADB port and verifies each with a real ADB connection, marking genuine devices as \"✓ Available\" (with marketing name / Android version). You can \"Add all available devices\" in one tap; ports are editable and support multiple values and ranges (e.g. 5555,5000-5010).</string>
+    <string name="settings_help_devices_scan">\"Scan\": scans the same WiFi/hotspot subnet for devices with an open ADB port and verifies each with a real ADB connection, marking genuine devices as \"✓ Available\" (with marketing name / Android version). You can \"Add all available devices\" in one tap; ports are editable and support multiple values and ranges (e.g. 5555,5000–5010).</string>
     <string name="settings_help_devices_hotspot_gateway">When connected to the peer phone\'s hotspot, the gateway address is the peer phone\'s IP. The card at the top of the Devices tab shows \"This device\'s IP\" and \"Peer hotspot phone (gateway) IP\", and can \"Add gateway as a device\" in one tap; you can also check \"Gateway\" under Settings → WLAN → current hotspot → details, then add it manually.</string>
     <string name="settings_help_devices_vpn_warning">If the Devices tab says \"Virtual network adapter detected (VPN / proxy TUN)\", a proxy TUN/VPN mode is on: this device\'s address becomes a fake 198.18.x.x address and scans only find fake devices. Turn the proxy off before scanning if you can; or tap \"Scan anyway (try to bypass)\" and the app will bind to the real WiFi adapter to scan the local network directly (not every proxy allows this — turning it off is the most reliable).</string>
     <string name="settings_help_devices_qr_pairing">\"Pair by QR code\": on Android 11+, scan the QR code on the peer\'s \"Wireless debugging → Pair device with pairing code\" page to pair and connect automatically.</string>
@@ -306,7 +306,7 @@
     <string name="agent_unknown_action">Unknown action; supported: sync_apps / scan / stop</string>
     <string name="agent_stop_requested">Stop requested (interrupting the current transfer)</string>
     <string name="agent_theme_invalid">theme must be SYSTEM / LIGHT / DARK</string>
-    <string name="agent_port_invalid_detail">port must be 1024-65535</string>
+    <string name="agent_port_invalid_detail">port must be 1024–65535</string>
     <string name="agent_device_not_found">Device not found: %1$s</string>
     <string name="agent_logs_cleared">Logs cleared</string>
     <string name="agent_history_cleared">History cleared</string>
@@ -387,7 +387,7 @@
     <string name="sync_reinstall_failed_history">Uninstalled the old package on the peer, but reinstalling %1$s failed. Please try again</string>
     <string name="sync_reinstall_after_uninstall_failed">Reinstall after uninstalling the old package failed</string>
     <string name="sync_uninstall_failed">Uninstall failed: %1$s</string>
-    <string name="sync_not_pairing_qr">Not an ADB wireless debugging pairing code\n(expected WIFI:T:ADB;S:...;P:...;;)</string>
+    <string name="sync_not_pairing_qr">Not an ADB wireless debugging pairing code\n(expected WIFI:T:ADB;S:…;P:…;;)</string>
     <string name="sync_pairing_with">Pairing with %1$s…</string>
     <string name="sync_pairing_service_not_found">Pairing service not found (mDNS):\nMake sure the peer is on the \"Pair device with pairing code\" screen and both devices are on the same Wi-Fi</string>
     <string name="sync_paired_finding_connect_port">Paired. Looking for the connect port…</string>

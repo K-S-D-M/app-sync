@@ -80,14 +80,19 @@ object ApkExtractor {
     /** 本机应用签名摘要（SHA-256 hex），预检比对用；取不到返回 null */
     fun localSignerDigest(context: Context, packageName: String): String? = runCatching {
         val pm = context.packageManager
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val info = if (Build.VERSION.SDK_INT >= 33) {
             pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
         } else {
             @Suppress("DEPRECATION")
             pm.getPackageInfo(packageName, flags)
         }
-        val sig = info.signingInfo?.apkContentsSigners?.firstOrNull() ?: return null
+        val sig = if (Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.apkContentsSigners?.firstOrNull()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.firstOrNull()
+        } ?: return null
         java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }.getOrNull()

@@ -28,7 +28,7 @@ object AppLogger {
     const val MAX_ENTRIES = 500
     private const val FILE_NAME = "applog.txt"
 
-    private val fmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
+    private val fmt get() = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
     private val entries = ArrayDeque<Entry>(MAX_ENTRIES)
     private var file: File? = null
 

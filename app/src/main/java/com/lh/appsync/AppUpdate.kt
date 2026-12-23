@@ -287,7 +287,7 @@ object AppUpdate {
     private fun verifyPackage(apk: File, release: Release): String? {
         val ctx = App.instance ?: return L10n.get(R.string.settings_update_cannot_verify_no_context)
         val pm = ctx.packageManager
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val archive = runCatching { pm.getPackageArchiveInfo(apk.absolutePath, flags) }.getOrNull()
             ?: return L10n.get(R.string.settings_update_cannot_parse_package)
         if (archive.packageName != ctx.packageName) {
@@ -314,7 +314,12 @@ object AppUpdate {
     }
 
     private fun signingCertDigests(info: android.content.pm.PackageInfo): Set<String> {
-        val signers = info.signingInfo?.apkContentsSigners ?: return emptySet()
+        val signers = if (Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        } ?: return emptySet()
         return signers.map { sig ->
             MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
                 .joinToString("") { "%02x".format(it.toInt() and 0xff) }

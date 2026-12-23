@@ -93,7 +93,7 @@
     <string name="devices_scanning">扫描中…</string>
     <string name="devices_verifying">验证中…</string>
     <string name="devices_scan">扫描</string>
-    <string name="devices_scan_ports_label">扫描端口（默认 5555，可填多个：5555,37xxx 或 5000-5010）</string>
+    <string name="devices_scan_ports_label">扫描端口（默认 5555，可填多个：5555,37xxx 或 5000–5010）</string>
     <plurals name="devices_add_all_available">
         <item quantity="one">一键添加全部可用设备（%1$d）</item>
         <item quantity="other">一键添加全部可用设备（%1$d）</item>
@@ -229,7 +229,7 @@
     <string name="settings_help_home_start_button">底部按钮会显示「开始同步（应用数 → 设备数）」。同步中按钮变为「同步中…」，旁边出现红色「停止」。</string>
     <string name="settings_help_devices_title">2. 设备：添加对方手机</string>
     <string name="settings_help_devices_requirements">对方手机需打开开发者选项里的「USB 调试」或「无线调试」；Android 11+ 建议用「无线调试」。</string>
-    <string name="settings_help_devices_scan">「扫描」：扫描同一 WiFi/热点网段下开着 ADB 端口的设备，并逐个做 ADB 实际连接验证，标出「✓ 可用」的真设备（含销售名/Android 版本），可「一键添加全部可用设备」；端口可改，支持多个和范围（如 5555,5000-5010）。</string>
+    <string name="settings_help_devices_scan">「扫描」：扫描同一 WiFi/热点网段下开着 ADB 端口的设备，并逐个做 ADB 实际连接验证，标出「✓ 可用」的真设备（含销售名/Android 版本），可「一键添加全部可用设备」；端口可改，支持多个和范围（如 5555,5000–5010）。</string>
     <string name="settings_help_devices_hotspot_gateway">连的是对方手机热点时，网关地址就是对方手机的 IP。设备页顶部卡片会显示「本机 IP」和「对方热点手机（网关）IP」，可一键「把网关添加为设备」；也可以到 设置 → WLAN → 点当前热点 → 详情里看「网关」，再手动添加。</string>
     <string name="settings_help_devices_vpn_warning">设备页提示「检测到虚拟网卡（VPN / 代理 TUN）」时：说明开着代理的 TUN/VPN 模式，本机地址会变成 198.18.x.x 假地址，扫出来的全是假设备。推荐先关闭代理再扫描；也可以点「仍然扫描（尝试绕过）」，App 会绑定真实 WiFi 网卡直接扫局域网（不是所有代理都放行，关闭代理最稳）。</string>
     <string name="settings_help_devices_qr_pairing">「扫码配对」：Android 11+ 在对方「无线调试 → 使用配对码配对设备」页扫二维码，自动完成配对并连接。</string>
@@ -284,7 +284,7 @@
     <!-- Agent API -->
     <string name="agent_title">Agent 外部接口</string>
     <string name="agent_subtitle">局域网 HTTP 服务，供外部 Agent 调用同步能力</string>
-    <string name="agent_port_invalid">端口需为 1024-65535 的数字</string>
+    <string name="agent_port_invalid">端口需为 1024–65535 的数字</string>
     <string name="agent_copied">已复制%1$s</string>
     <string name="agent_address_label">访问地址</string>
     <string name="agent_local_ip_placeholder">&lt;本机IP&gt;</string>
@@ -306,7 +306,7 @@
     <string name="agent_unknown_action">未知 action，支持 sync_apps / scan / stop</string>
     <string name="agent_stop_requested">已请求停止（正在中断当前传输）</string>
     <string name="agent_theme_invalid">theme 只能是 SYSTEM / LIGHT / DARK</string>
-    <string name="agent_port_invalid_detail">port 需为 1024-65535</string>
+    <string name="agent_port_invalid_detail">port 需为 1024–65535</string>
     <string name="agent_device_not_found">设备不存在：%1$s</string>
     <string name="agent_logs_cleared">日志已清空</string>
     <string name="agent_history_cleared">历史已清空</string>
@@ -387,7 +387,7 @@
     <string name="sync_reinstall_failed_history">已卸载对方旧包，但重装 %1$s 失败，请重试</string>
     <string name="sync_reinstall_after_uninstall_failed">卸载旧包后重装失败</string>
     <string name="sync_uninstall_failed">卸载失败：%1$s</string>
-    <string name="sync_not_pairing_qr">不是 ADB 无线调试配对码\n（内容应为 WIFI:T:ADB;S:...;P:...;;）</string>
+    <string name="sync_not_pairing_qr">不是 ADB 无线调试配对码\n（内容应为 WIFI:T:ADB;S:…;P:…;;）</string>
     <string name="sync_pairing_with">正在配对 %1$s…</string>
     <string name="sync_pairing_service_not_found">找不到配对服务（mDNS）：\n确认对方停在「使用配对码配对设备」页面，且两台在同一 WiFi</string>
     <string name="sync_paired_finding_connect_port">配对成功，正在查找连接端口…</string>

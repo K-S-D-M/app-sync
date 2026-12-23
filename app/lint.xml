@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lint suppressions with reasons (keep this list short; fix instead of suppressing when feasible):
+  - QueryAllPackagesPermission: listing installed apps to sync them is the core feature;
+    <queries> cannot enumerate arbitrary user-installed packages.
+  - GradleDependency / AndroidGradlePluginVersion: versions are pinned deliberately in
+    gradle/libs.versions.toml and upgraded in batches, not on every lint run.
+  - OldTargetApi: targetSdk 35 is intentional for now; bump after testing on the new release.
+  - ChromeOsAbiSupport: APK is arm64-v8a only on purpose (size); ChromeOS is not a target.
+  - TrustAllX509TrustManager / CustomX509TrustManager: ADB wireless pairing uses a
+    self-signed client certificate and the peer presents its own cert; authentication is
+    the pairing code + ADB key, there is no CA chain to validate (see WirelessPairing.kt).
+  - PluralsCandidate: remaining cases are multi-argument sentences where the count is not
+    the only variable; simple count copy already uses <plurals>.
+  - UnusedQuantity: Chinese plurals only use "other"; the "one" item mirrors English structure.
+-->
+<lint>
+    <issue id="QueryAllPackagesPermission" severity="ignore" />
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="OldTargetApi" severity="ignore" />
+    <issue id="ChromeOsAbiSupport" severity="ignore" />
+    <issue id="TrustAllX509TrustManager" severity="ignore" />
+    <issue id="CustomX509TrustManager" severity="ignore" />
+    <issue id="PluralsCandidate" severity="ignore" />
+    <issue id="UnusedQuantity" severity="ignore" />
+</lint>

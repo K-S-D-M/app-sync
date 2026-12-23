@@ -97,17 +97,12 @@ class AgentApiService : Service() {
         running = false
         sendState(false)
         AppLogger.i("AgentApi", "后台服务已关闭")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
     private fun sendState(active: Boolean) {
-        runCatching { sendBroadcast(Intent(ACTION_STATE_CHANGED).putExtra("active", active)) }
+        runCatching { sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName).putExtra("active", active)) }
     }
 
     private fun build(ctx: Context, port: Int): Notification {
