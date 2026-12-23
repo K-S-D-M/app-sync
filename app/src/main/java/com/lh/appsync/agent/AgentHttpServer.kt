@@ -5,6 +5,7 @@ import com.lh.appsync.R
 import com.lh.appsync.adb.AdbClient
 import com.lh.appsync.adb.AdbKeyAssets
 import com.lh.appsync.adb.LanScanner
+import com.lh.appsync.data.AppLanguage
 import com.lh.appsync.data.AppLogger
 import com.lh.appsync.data.AppScanner2
 import com.lh.appsync.data.DeviceStore
@@ -347,6 +348,7 @@ class AgentHttpServer(
                 p == "/settings" && method == "GET" -> 200 to JSONObject()
                     .put("ok", true)
                     .put("theme", store.loadThemeMode().name)
+                    .put("language", store.loadLanguage().name)
                     .put("agentEnabled", AgentApiConfig.enabled(app))
                     .put("agentPort", AgentApiConfig.port(app))
                     .put("localIp", AgentApiConfig.localIp(app) ?: "")
@@ -364,6 +366,16 @@ class AgentHttpServer(
                         } else {
                             store.saveThemeMode(mode)
                             changes.add("theme=$theme")
+                        }
+                    }
+                    val language = body.optString("language", "").trim().uppercase()
+                    if (err == null && language.isNotEmpty()) {
+                        val lang = AppLanguage.entries.firstOrNull { it.name == language }
+                        if (lang == null) {
+                            err = L10n.get(R.string.agent_language_invalid)
+                        } else {
+                            store.saveLanguage(lang)
+                            changes.add("language=$language")
                         }
                     }
                     val portOpt = body.optString("port", "").trim()
@@ -404,6 +416,7 @@ class AgentHttpServer(
                         val res = JSONObject().put("ok", true)
                             .put("changed", changes)
                             .put("theme", store.loadThemeMode().name)
+                            .put("language", store.loadLanguage().name)
                             .put("agentPort", AgentApiConfig.port(app))
                             .put("agentEnabled", AgentApiConfig.enabled(app))
                         if (needRestart) {

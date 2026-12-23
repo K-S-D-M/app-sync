@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.lh.appsync.R
 import com.lh.appsync.data.AppLogger
 import com.lh.appsync.data.L10n
+import com.lh.appsync.data.LocaleHelper
 import com.lh.appsync.ui.MainActivity
 
 /**
@@ -22,6 +23,10 @@ import com.lh.appsync.ui.MainActivity
  * 由用户在设置页主动开启/关闭，服务不随 App 退出而自动停止（可长期在后台监听局域网）。
  */
 class AgentApiService : Service() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
 
     companion object {
         private const val CHANNEL_ID = "agent_api"

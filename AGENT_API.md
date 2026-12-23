@@ -137,11 +137,12 @@ AppSync 在本机局域网提供 HTTP 接口：
 | 字段 | 取值 | 说明 |
 |---|---|---|
 | `theme` | `SYSTEM` / `LIGHT` / `DARK` | 应用主题 |
+| `language` | `SYSTEM` / `ZH_CN` / `ZH_TW` / `EN` | 应用内语言（界面/通知/接口 message；设置页也可切换） |
 | `port` | `1024`–`65535` | 后台服务端口，改动后自动重启 |
 | `agentEnabled` | `true` / `false` | 开启 / 关闭后台服务 |
 | `rotateToken` | `true` | 重置 Bearer Token，旧 Token 立即失效并重启服务 |
 
-返回 `{"ok":true,"changed":[...],"theme":...,"agentPort":...,"agentEnabled":...,"restarting":true?}`。
+返回 `{"ok":true,"changed":[...],"theme":...,"language":...,"agentPort":...,"agentEnabled":...,"restarting":true?}`。
 
 ### 2.5 curl 示例
 

@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.lh.appsync.R
 import com.lh.appsync.data.L10n
+import com.lh.appsync.data.LocaleHelper
 import com.lh.appsync.ui.MainActivity
 
 /**
@@ -27,6 +28,10 @@ import com.lh.appsync.ui.MainActivity
  * 停止同步由 SyncViewModel 调 SyncService.stop()，本服务不负责业务逻辑。
  */
 class SyncService : Service() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
 
     companion object {
         private const val CHANNEL_ID = "sync_progress"

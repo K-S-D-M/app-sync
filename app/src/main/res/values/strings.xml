@@ -196,6 +196,11 @@
     <string name="settings_theme_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_zh_cn">简体中文</string>
+    <string name="settings_language_zh_tw">繁體中文</string>
+    <string name="settings_language_en">English</string>
     <string name="settings_help">Help</string>
     <string name="settings_guide_title">User guide (all features)</string>
     <string name="settings_guide_subtitle">Home, push to multiple devices at once, compare and two-way sync, signature conflicts, QR pairing, and more</string>
@@ -306,6 +311,7 @@
     <string name="agent_unknown_action">Unknown action; supported: sync_apps / scan / stop</string>
     <string name="agent_stop_requested">Stop requested (interrupting the current transfer)</string>
     <string name="agent_theme_invalid">theme must be SYSTEM / LIGHT / DARK</string>
+    <string name="agent_language_invalid">language must be SYSTEM / ZH_CN / ZH_TW / EN</string>
     <string name="agent_port_invalid_detail">port must be 1024–65535</string>
     <string name="agent_device_not_found">Device not found: %1$s</string>
     <string name="agent_logs_cleared">Logs cleared</string>

@@ -20,7 +20,7 @@
 
 ### 功能一览
 
-- **多语言**：界面支持英文（默认）、简体中文、繁体中文，跟随系统语言自动切换。
+- **多语言**：界面支持英文（默认）、简体中文、繁体中文，可在设置里切换（默认跟随系统）。
 
 - **应用页**：列出已安装应用（第三方 / 系统 / 全部），带版本号与体积；可搜索、全选；
   选择「发送到」哪几台设备后一键推送，同步中可停止（停止会中断当前传输，已完成记录保留）。
@@ -180,7 +180,7 @@ local network — no account, no cloud, no third-party server.
 
 ### Highlights
 
-- **Languages**: English (default), Simplified Chinese and Traditional Chinese, following the system language.
+- **Languages**: English (default), Simplified Chinese and Traditional Chinese, switchable in Settings (follows the system by default).
 - App list (third-party / system / all) with search, select-all, per-device targets,
   and a stop button that finishes the current item and keeps completed history.
 - Devices: manual IP:port, LAN scan with per-device ADB availability verification

@@ -17,6 +17,7 @@ class DeviceStore(private val context: Context) {
     private val KEY_DEVICES = stringPreferencesKey("devices")
     private val KEY_HISTORY = stringPreferencesKey("history")
     private val KEY_THEME = stringPreferencesKey("theme_mode")
+    private val KEY_LANGUAGE = stringPreferencesKey("app_language")
     private val KEY_EXCLUDED = stringPreferencesKey("pending_excluded")
 
     suspend fun loadThemeMode(): ThemeMode {
@@ -26,6 +27,17 @@ class DeviceStore(private val context: Context) {
 
     suspend fun saveThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[KEY_THEME] = mode.name }
+    }
+
+    suspend fun loadLanguage(): AppLanguage {
+        val raw = context.dataStore.data.first()[KEY_LANGUAGE]
+        return AppLanguage.fromName(raw)
+    }
+
+    suspend fun saveLanguage(language: AppLanguage) {
+        context.dataStore.edit { it[KEY_LANGUAGE] = language.name }
+        // 同步镜像供 attachBaseContext 冷启动读取（见 LocaleHelper）
+        LocaleHelper.mirror(context, language)
     }
 
     suspend fun loadDevices(): List<TargetDevice> {

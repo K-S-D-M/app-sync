@@ -11,6 +11,7 @@ import com.lh.appsync.adb.LanScanner
 import com.lh.appsync.adb.WirelessDebugQr
 import com.lh.appsync.adb.WirelessPairing
 import com.lh.appsync.data.AppEntry
+import com.lh.appsync.data.AppLanguage
 import com.lh.appsync.data.AppLogger
 import com.lh.appsync.data.AppScanner2
 import com.lh.appsync.data.ConflictRegistry
@@ -66,6 +67,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _themeMode = MutableStateFlow(ThemeMode.SYSTEM)
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _language = MutableStateFlow(AppLanguage.SYSTEM)
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
 
     private val _devices = MutableStateFlow<List<TargetDevice>>(emptyList())
     val devices: StateFlow<List<TargetDevice>> = _devices.asStateFlow()
@@ -187,6 +191,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             _themeMode.value = store.loadThemeMode()
+            _language.value = store.loadLanguage()
             _devices.value = store.loadDevices()
             _history.value = store.loadHistory()
             _pendingExcluded.value = store.loadExcluded()
@@ -257,6 +262,15 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
         viewModelScope.launch { store.saveThemeMode(mode) }
+    }
+
+    /** 切换应用内语言：持久化后由调用方 recreate Activity 立即生效 */
+    fun setLanguage(language: AppLanguage, onSaved: () -> Unit = {}) {
+        _language.value = language
+        viewModelScope.launch {
+            store.saveLanguage(language)
+            onSaved()
+        }
     }
 
     fun setFilter(f: AppFilter) {

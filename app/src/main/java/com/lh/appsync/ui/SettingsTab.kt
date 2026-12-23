@@ -2,6 +2,7 @@
 
 package com.lh.appsync.ui
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lh.appsync.BuildConfig
 import com.lh.appsync.R
+import com.lh.appsync.data.AppLanguage
 import com.lh.appsync.data.AppUpdate
 import com.lh.appsync.data.L10n
 import java.text.SimpleDateFormat
@@ -112,6 +114,7 @@ fun HistoryTab(vm: SyncViewModel) {
 @Composable
 fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, onLogs: () -> Unit = {}) {
     val mode by vm.themeMode.collectAsState()
+    val language by vm.language.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
@@ -176,6 +179,45 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                             style = MaterialTheme.typography.bodyLarge
                         )
                         RadioButton(selected = mode == m, onClick = { vm.setThemeMode(m) })
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(8.dp))
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Column(Modifier.padding(4.dp)) {
+                AppLanguage.entries.forEach { lang ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            if (lang != language) {
+                                vm.setLanguage(lang) { (ctx as? Activity)?.recreate() }
+                            }
+                        }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Language, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            when (lang) {
+                                AppLanguage.SYSTEM -> stringResource(R.string.settings_language_system)
+                                AppLanguage.ZH_CN -> stringResource(R.string.settings_language_zh_cn)
+                                AppLanguage.ZH_TW -> stringResource(R.string.settings_language_zh_tw)
+                                AppLanguage.EN -> stringResource(R.string.settings_language_en)
+                            },
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        RadioButton(
+                            selected = language == lang,
+                            onClick = {
+                                if (lang != language) {
+                                    vm.setLanguage(lang) { (ctx as? Activity)?.recreate() }
+                                }
+                            }
+                        )
                     }
                 }
             }
