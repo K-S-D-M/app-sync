@@ -60,4 +60,17 @@ class AppScanner2(private val context: Context) {
         }
         return result.sortedBy { it.label.lowercase() }
     }
+
+    /**
+     * 本机同包名应用的标签与图标（对比页「仅对方有」项用）：
+     * 本机装了同包名（含系统应用）就取它的图标，本机没有返回 null 保持默认图标。
+     * 不为取图标去拉对方 APK。
+     */
+    fun localLabelAndIcon(packageName: String): Pair<String, android.graphics.drawable.Drawable?>? {
+        val info = runCatching { pm.getApplicationInfo(packageName, 0) }.getOrNull() ?: return null
+        val label = runCatching { info.loadLabel(pm).toString() }.getOrDefault(packageName)
+        val icon = iconCache.get(packageName)
+            ?: runCatching { info.loadIcon(pm) }.getOrNull()?.also { iconCache.put(packageName, it) }
+        return label to icon
+    }
 }

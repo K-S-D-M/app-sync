@@ -90,6 +90,8 @@ fun PendingInboxCard(vm: SyncViewModel) {
             }
             pending.take(8).forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(item.app.icon, size = 36)
+                    Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(item.app.label, style = MaterialTheme.typography.bodySmall, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)

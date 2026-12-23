@@ -406,7 +406,15 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 // 对比始终用「第三方应用」：不随首页筛选变成系统/全部，避免系统应用混进「仅本机独有」
                 val local = withContext(Dispatchers.IO) { scanner.scan(AppFilter.THIRD_PARTY) }
                 compareLocalApps = local.associateBy { it.packageName }
-                _compareItems.value = DeviceCompare.compare(local, remote)
+                // 对比列表图标：本机同包名应用优先用本机图标（含系统应用），本机没有保持默认
+                _compareItems.value = withContext(Dispatchers.IO) {
+                    DeviceCompare.compare(local, remote).map { item ->
+                        if (item.icon != null) item
+                        else scanner.localLabelAndIcon(item.packageName)?.let { (label, icon) ->
+                            item.copy(label = if (item.label == item.packageName) label else item.label, icon = icon)
+                        } ?: item
+                    }
+                }
             } catch (e: Exception) {
                 _compareHint.value = "对比失败：${e.message ?: e.javaClass.simpleName}"
                 _guide.value = ConnectGuide(device.host, device.port, (e.message ?: "连接失败").take(200))
