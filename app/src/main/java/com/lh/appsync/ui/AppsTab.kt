@@ -407,7 +407,7 @@ fun AppRow(
                 Checkbox(checked = checked, onCheckedChange = { onToggle() })
             }
         }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, modifier = Modifier.widthIn(min = 180.dp)) {
             if (ignored) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.apps_restore)) },

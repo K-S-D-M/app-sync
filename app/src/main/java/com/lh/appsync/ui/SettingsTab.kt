@@ -380,7 +380,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
             },
             text = {
                 when (upd) {
-                    is AppUpdate.CheckResult.Update -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    is AppUpdate.CheckResult.Update -> Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.settings_update_available_body, BuildConfig.VERSION_NAME, upd.release.version))
                         if (upd.release.notes.isNotBlank()) {
                             Text(
@@ -402,7 +402,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                 }
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (upd is AppUpdate.CheckResult.Update) {
                         // F-Droid 版本不提供应用内下载更新（遵循商店政策），仅引导用户前往发布页或商店
                         if (BuildConfig.SELF_UPDATE) {

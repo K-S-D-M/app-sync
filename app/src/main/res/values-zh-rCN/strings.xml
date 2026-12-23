@@ -85,6 +85,8 @@
     <string name="devices_host_port_untested">%1$s:%2$d（未测试）</string>
     <string name="devices_cd_edit">编辑名称/IP</string>
     <string name="devices_cd_delete">删除</string>
+    <string name="devices_delete_title">删除设备</string>
+    <string name="devices_delete_body">确定从设备列表中删除“%1$s”吗？之后可以重新添加。</string>
     <string name="devices_test_connection">测试连接</string>
     <string name="devices_compare_apps">对比应用</string>
     <string name="devices_net_checking">正在检测当前网络…</string>

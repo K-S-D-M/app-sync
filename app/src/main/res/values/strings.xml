@@ -85,6 +85,8 @@
     <string name="devices_host_port_untested">%1$s:%2$d (not tested)</string>
     <string name="devices_cd_edit">Edit name/IP</string>
     <string name="devices_cd_delete">Delete</string>
+    <string name="devices_delete_title">Delete device</string>
+    <string name="devices_delete_body">Delete “%1$s” from the device list? You can add it again later.</string>
     <string name="devices_test_connection">Test connection</string>
     <string name="devices_compare_apps">Compare apps</string>
     <string name="devices_net_checking">Checking current network…</string>

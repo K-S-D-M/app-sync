@@ -15,6 +15,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -107,7 +109,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
             icon = { Icon(Icons.Default.WarningAmber, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(f.info.title) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${f.appLabel} → ${f.deviceName}", style = MaterialTheme.typography.titleSmall)
                     Text(f.info.detail, style = MaterialTheme.typography.bodySmall)
                     if (f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
@@ -135,7 +137,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                 }
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
                         Button(
                             onClick = { vm.resolveConflictAndInstall(f) },
@@ -158,8 +160,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
                     }
-                    Text(msg)
-                }
+                    Text(msg, Modifier.weight(1f))
             },
             confirmButton = { TextButton(onClick = { vm.dismissPairMessage() }) { Text(stringResource(R.string.sync_ok)) } }
         )

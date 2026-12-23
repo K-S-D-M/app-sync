@@ -3,6 +3,8 @@
 package com.lh.appsync.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +46,7 @@ fun DevicesTab(vm: SyncViewModel) {
     var editName by remember { mutableStateOf("") }
     var editHost by remember { mutableStateOf("") }
     var editPort by remember { mutableStateOf("5555") }
+    var deleteDevice by remember { mutableStateOf<TargetDevice?>(null) }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item {
@@ -103,7 +106,7 @@ fun DevicesTab(vm: SyncViewModel) {
                         }) {
                             Icon(Icons.Default.Edit, stringResource(R.string.devices_cd_edit), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { vm.removeDevice(d.id) }) {
+                        IconButton(onClick = { deleteDevice = d }) {
                             Icon(Icons.Default.DeleteOutline, stringResource(R.string.devices_cd_delete), tint = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -336,15 +339,31 @@ fun DevicesTab(vm: SyncViewModel) {
         }
     }
 
+
+    deleteDevice?.let { d ->
+        AlertDialog(
+            onDismissRequest = { deleteDevice = null },
+            title = { Text(stringResource(R.string.devices_delete_title)) },
+            text = { Text(stringResource(R.string.devices_delete_body, d.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.removeDevice(d.id)
+                    deleteDevice = null
+                }) { Text(stringResource(R.string.devices_cd_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton({ deleteDevice = null }) { Text(stringResource(R.string.common_cancel)) } }
+        )
+    }
+
     if (showDialog) {
         AlertDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(stringResource(R.string.devices_add_target_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.devices_field_name)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.devices_field_ip)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(port, { port = it }, label = { Text(stringResource(R.string.devices_field_port)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.devices_field_name)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.devices_field_ip)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(port, { port = it }, label = { Text(stringResource(R.string.devices_field_port)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -370,9 +389,9 @@ fun DevicesTab(vm: SyncViewModel) {
             title = { Text(stringResource(R.string.devices_edit_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(editName, { editName = it }, label = { Text(stringResource(R.string.devices_field_name)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(editHost, { editHost = it }, label = { Text(stringResource(R.string.devices_field_ip)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(editPort, { editPort = it }, label = { Text(stringResource(R.string.devices_field_port)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(editName, { editName = it }, label = { Text(stringResource(R.string.devices_field_name)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(editHost, { editHost = it }, label = { Text(stringResource(R.string.devices_field_ip)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(editPort, { editPort = it }, label = { Text(stringResource(R.string.devices_field_port)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -396,7 +415,7 @@ fun DevicesTab(vm: SyncViewModel) {
             icon = { Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(stringResource(R.string.devices_vpn_detected_proxy)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (info.activeIp != null) stringResource(R.string.devices_vpn_dialog_active_with_ip, info.activeIp.orEmpty()) else stringResource(R.string.devices_vpn_dialog_active_no_ip))
                     if (NetCheck.isFakeIp(info.activeIp)) {
                         Text(
@@ -425,13 +444,12 @@ fun DevicesTab(vm: SyncViewModel) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    vm.dismissVpnNotice()
-                    vm.scanLan()
-                }) { Text(stringResource(R.string.devices_recheck_scan)) }
-            },
-            dismissButton = {
-                Column(horizontalAlignment = Alignment.End) {
+                // 三个选项纵向排列，避免英文长文案横排溢出或对齐错乱
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        vm.dismissVpnNotice()
+                        vm.scanLan()
+                    }) { Text(stringResource(R.string.devices_recheck_scan)) }
                     if (info.canBypass) {
                         TextButton(onClick = {
                             vm.dismissVpnNotice()
@@ -451,7 +469,7 @@ fun DevicesTab(vm: SyncViewModel) {
             icon = { Icon(Icons.Default.Wifi, null) },
             title = { Text(stringResource(R.string.devices_ip_guide_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.devices_ip_guide_step1_title), fontWeight = FontWeight.Medium)
                     Text(
                         stringResource(R.string.devices_ip_guide_step1_body),

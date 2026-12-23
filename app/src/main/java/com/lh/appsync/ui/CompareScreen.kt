@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -356,7 +357,7 @@ fun ConnectGuideDialog(guide: SyncViewModel.ConnectGuide, onDismiss: () -> Unit)
         icon = { Icon(Icons.Default.HelpOutline, null) },
         title = { Text(stringResource(R.string.compare_guide_title, guide.host, guide.port)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.compare_guide_reason, guide.reason), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.compare_guide_common_title), style = MaterialTheme.typography.labelLarge)
                 Text(stringResource(R.string.compare_guide_step1), style = MaterialTheme.typography.bodySmall)
