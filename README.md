@@ -1,10 +1,11 @@
 # 应用同步 / AppSync
 
-> 局域网多设备应用同步工具。主设备勾选已更新应用，一键通过 ADB 推送到另外几台设备；
-> 也可以对比差异，把对方更新的应用反向拉回本机。
+> **中文**：局域网多设备应用同步工具。主设备勾选已更新应用，一键通过 ADB 推送到另外几台设备；
+> 也可以对比差异，把对方更新的应用反向拉回本机。无需 root、账号或公网，应用本体留在自己手里。
 >
-> LAN tool that pushes installed-app updates from one source device to multiple
-> target devices over ADB, and pulls newer apps back from a target.
+> **English**: LAN app sync across multiple Android devices over ADB. Pick updated apps on the
+> source phone and push them to other devices in one tap, or diff and pull newer apps back.
+> No root, no account, no cloud — your APKs stay on your own devices.
 
 ---
 
