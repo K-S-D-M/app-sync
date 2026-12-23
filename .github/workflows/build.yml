@@ -34,6 +34,9 @@ jobs:
       - name: Run ktlint check
         run: ./gradlew ktlintCheck --stacktrace
 
+      - name: Run Android lint
+        run: ./gradlew lintDebug --stacktrace
+
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
