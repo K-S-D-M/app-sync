@@ -49,7 +49,7 @@ private val LightColors = lightColorScheme(
     surfaceContainerLow = Color(0xFFF1F2F8),
     surfaceContainer = Color(0xFFEBECF2),
     surfaceContainerHigh = Color(0xFFE5E6EC),
-    surfaceContainerHighest = Color(0xFFDFE0E6),
+    surfaceContainerHighest = Color(0xFFDFE0E6)
 )
 
 private val DarkColors = darkColorScheme(
@@ -86,7 +86,7 @@ private val DarkColors = darkColorScheme(
     surfaceContainerLow = Color(0xFF14161B),
     surfaceContainer = Color(0xFF191B21),
     surfaceContainerHigh = Color(0xFF21232A),
-    surfaceContainerHighest = Color(0xFF2A2C34),
+    surfaceContainerHighest = Color(0xFF2A2C34)
 )
 
 @Suppress("DEPRECATION")

@@ -22,8 +22,12 @@ object SystemNotifier {
                     )
                 }
             }
-            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                Notification.Builder(ctx, CHANNEL_ID) else @Suppress("DEPRECATION") Notification.Builder(ctx)
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(ctx, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(ctx)
+            }
             builder.setSmallIcon(android.R.drawable.stat_notify_error)
                 .setContentTitle(title)
                 .setContentText(L10n.get(R.string.sync_label_message, subtitle, detail.take(80)))

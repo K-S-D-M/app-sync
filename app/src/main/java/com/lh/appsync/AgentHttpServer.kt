@@ -1,12 +1,5 @@
 package com.lh.appsync
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -14,6 +7,13 @@ import java.net.ServerSocket
 import java.net.SocketException
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * 轻量 HTTP 服务器（纯 JDK ServerSocket，无第三方依赖），供外部 Agent 通过局域网调用 app-sync 能力。
@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class AgentHttpServer(
     private val app: android.app.Application,
     private val port: Int,
-    private val token: String,
+    private val token: String
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var server: ServerSocket? = null
@@ -93,8 +93,11 @@ class AgentHttpServer(
             if (!HttpRequest.isAuthorized(req.headers, token)) {
                 val limited = authLimiter.recordFailure(remoteIp)
                 AppLogger.w("AgentApi", "鉴权失败：$remoteIp ${req.method} ${req.path}" + if (limited) "（已触发限速）" else "")
-                writeResponse(sock, if (limited) 429 else 401,
-                    JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_unauthorized)))
+                writeResponse(
+                    sock,
+                    if (limited) 429 else 401,
+                    JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_unauthorized))
+                )
                 return
             }
             authLimiter.recordSuccess(remoteIp)
@@ -109,7 +112,9 @@ class AgentHttpServer(
             } catch (_: Exception) {
             }
         } finally {
-            try { sock.close() } catch (_: Exception) {
+            try {
+                sock.close()
+            } catch (_: Exception) {
             }
         }
     }
@@ -118,7 +123,7 @@ class AgentHttpServer(
         method: String,
         path: String,
         query: Map<String, String>,
-        body: JSONObject,
+        body: JSONObject
     ): Pair<Int, JSONObject> {
         val p = path.trimEnd('/').ifEmpty { "/" }
         return try {
@@ -130,13 +135,15 @@ class AgentHttpServer(
                 p == "/devices" && method == "GET" -> 200 to JSONObject()
                     .put("ok", true).put("devices", deviceArray(store.loadDevices()))
 
-                p == "/devices" && method == "POST" &&
+                p == "/devices" &&
+                    method == "POST" &&
                     body.optString("action", "").lowercase() !in setOf("delete", "update") -> {
                     val host = body.optString("host", "").trim()
                     val port = body.optInt("port", 5555)
                     val name = body.optString("name", "").trim().ifBlank { L10n.get(R.string.sync_device_name, host) }
-                    if (host.isBlank()) 400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_host_required))
-                    else {
+                    if (host.isBlank()) {
+                        400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_host_required))
+                    } else {
                         val list = store.loadDevices().toMutableList()
                         val exists = list.any { it.host == host && it.port == port }
                         if (!exists) {
@@ -155,16 +162,21 @@ class AgentHttpServer(
                         else -> AppFilter.THIRD_PARTY
                     }
                     val apps = scanner.scan(filter)
-                    200 to JSONObject().put("ok", true).put("apps", JSONArray().apply {
-                        apps.forEach { a ->
-                            put(JSONObject()
-                                .put("packageName", a.packageName)
-                                .put("label", a.label)
-                                .put("versionName", a.versionName)
-                                .put("versionCode", a.versionCode)
-                                .put("isSystem", a.isSystem))
+                    200 to JSONObject().put("ok", true).put(
+                        "apps",
+                        JSONArray().apply {
+                            apps.forEach { a ->
+                                put(
+                                    JSONObject()
+                                        .put("packageName", a.packageName)
+                                        .put("label", a.label)
+                                        .put("versionName", a.versionName)
+                                        .put("versionCode", a.versionCode)
+                                        .put("isSystem", a.isSystem)
+                                )
+                            }
                         }
-                    })
+                    )
                 }
 
                 p == "/scan" && method == "GET" -> {
@@ -173,16 +185,22 @@ class AgentHttpServer(
                     val results = JSONArray()
                     var okCount = 0
                     found.filterNot { it.isSelf }.forEach { f ->
-                        val info = try { adb.connect(f.ip, f.port) } catch (_: Exception) { null }
+                        val info = try {
+                            adb.connect(f.ip, f.port)
+                        } catch (_: Exception) {
+                            null
+                        }
                         if (info != null) okCount++
-                        results.put(JSONObject()
-                            .put("ip", f.ip)
-                            .put("port", f.port)
-                            .put("adbOk", info != null)
-                            .put("name", info?.marketName?.ifBlank { info.model } ?: "")
-                            .put("model", info?.model ?: "")
-                            .put("androidVersion", info?.androidVersion ?: "")
-                            .put("isGateway", f.isGateway))
+                        results.put(
+                            JSONObject()
+                                .put("ip", f.ip)
+                                .put("port", f.port)
+                                .put("adbOk", info != null)
+                                .put("name", info?.marketName?.ifBlank { info.model } ?: "")
+                                .put("model", info?.model ?: "")
+                                .put("androidVersion", info?.androidVersion ?: "")
+                                .put("isGateway", f.isGateway)
+                        )
                     }
                     AppLogger.i("AgentApi", "扫描完成：候选 ${found.size} 个，ADB 可用 $okCount 个")
                     200 to JSONObject().put("ok", true).put("devices", results)
@@ -191,16 +209,25 @@ class AgentHttpServer(
                 p == "/connect" && method == "POST" -> {
                     val host = body.optString("host", "").trim()
                     val port = body.optInt("port", 5555)
-                    if (host.isBlank()) 400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_host_required))
-                    else {
-                        val info = try { adb.connect(host, port) } catch (_: Exception) { null }
+                    if (host.isBlank()) {
+                        400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_host_required))
+                    } else {
+                        val info = try {
+                            adb.connect(host, port)
+                        } catch (_: Exception) {
+                            null
+                        }
                         AppLogger.log(
                             if (info != null) AppLogger.Level.I else AppLogger.Level.W,
-                            "AgentApi", "测试连接 $host:$port → ${if (info != null) "成功 ${info.marketName.ifBlank { info.model }}" else "失败"}",
+                            "AgentApi",
+                            "测试连接 $host:$port → ${if (info != null) "成功 ${info.marketName.ifBlank { info.model }}" else "失败"}"
                         )
-                        if (info == null) 200 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_adb_connect_failed))
-                        else 200 to JSONObject().put("ok", true).put("name", info.marketName)
-                            .put("model", info.model).put("androidVersion", info.androidVersion)
+                        if (info == null) {
+                            200 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_adb_connect_failed))
+                        } else {
+                            200 to JSONObject().put("ok", true).put("name", info.marketName)
+                                .put("model", info.model).put("androidVersion", info.androidVersion)
+                        }
                     }
                 }
 
@@ -219,17 +246,21 @@ class AgentHttpServer(
                             if (remote != null) {
                                 val rv = remote[app.packageName]
                                 if (rv == null || rv < app.versionCode) {
-                                    targets.put(JSONObject()
-                                        .put("deviceId", d.id).put("deviceName", d.name)
-                                        .put("remoteVersionCode", rv ?: -1L))
+                                    targets.put(
+                                        JSONObject()
+                                            .put("deviceId", d.id).put("deviceName", d.name)
+                                            .put("remoteVersionCode", rv ?: -1L)
+                                    )
                                 }
                             }
                         }
                         if (targets.length() > 0) {
-                            items.put(JSONObject()
-                                .put("packageName", app.packageName).put("label", app.label)
-                                .put("versionName", app.versionName).put("versionCode", app.versionCode)
-                                .put("totalBytes", app.totalBytes).put("targets", targets))
+                            items.put(
+                                JSONObject()
+                                    .put("packageName", app.packageName).put("label", app.label)
+                                    .put("versionName", app.versionName).put("versionCode", app.versionCode)
+                                    .put("totalBytes", app.totalBytes).put("targets", targets)
+                            )
                         }
                     }
                     200 to JSONObject().put("ok", true).put("pending", items)
@@ -259,31 +290,41 @@ class AgentHttpServer(
                 p == "/logs" && method == "GET" -> {
                     val limit = query["limit"]?.toIntOrNull()?.coerceIn(1, 500) ?: 100
                     val logs = AppLogger.snapshot().take(limit)
-                    200 to JSONObject().put("ok", true).put("logs", JSONArray().apply {
-                        logs.forEach { e ->
-                            put(JSONObject()
-                                .put("time", e.time)
-                                .put("level", e.level.name)
-                                .put("tag", e.tag)
-                                .put("message", e.message))
+                    200 to JSONObject().put("ok", true).put(
+                        "logs",
+                        JSONArray().apply {
+                            logs.forEach { e ->
+                                put(
+                                    JSONObject()
+                                        .put("time", e.time)
+                                        .put("level", e.level.name)
+                                        .put("tag", e.tag)
+                                        .put("message", e.message)
+                                )
+                            }
                         }
-                    })
+                    )
                 }
 
                 p == "/history" && method == "GET" -> {
                     val limit = query["limit"]?.toIntOrNull()?.coerceIn(1, 500) ?: 100
                     val hist = store.loadHistory().take(limit)
-                    200 to JSONObject().put("ok", true).put("history", JSONArray().apply {
-                        hist.forEach { r ->
-                            put(JSONObject()
-                                .put("timestamp", r.timestamp)
-                                .put("appLabel", r.appLabel)
-                                .put("packageName", r.packageName)
-                                .put("deviceName", r.deviceName)
-                                .put("success", r.success)
-                                .put("message", r.message))
+                    200 to JSONObject().put("ok", true).put(
+                        "history",
+                        JSONArray().apply {
+                            hist.forEach { r ->
+                                put(
+                                    JSONObject()
+                                        .put("timestamp", r.timestamp)
+                                        .put("appLabel", r.appLabel)
+                                        .put("packageName", r.packageName)
+                                        .put("deviceName", r.deviceName)
+                                        .put("success", r.success)
+                                        .put("message", r.message)
+                                )
+                            }
                         }
-                    })
+                    )
                 }
 
                 // ---- 设置与配置管理（CLI 覆盖所有操作）----
@@ -302,8 +343,9 @@ class AgentHttpServer(
                     val theme = body.optString("theme", "").trim().uppercase()
                     if (theme.isNotEmpty()) {
                         val mode = runCatching { ThemeMode.valueOf(theme) }.getOrNull()
-                        if (mode == null) err = L10n.get(R.string.agent_theme_invalid)
-                        else {
+                        if (mode == null) {
+                            err = L10n.get(R.string.agent_theme_invalid)
+                        } else {
                             store.saveThemeMode(mode)
                             changes.add("theme=$theme")
                         }
@@ -311,24 +353,27 @@ class AgentHttpServer(
                     val portOpt = body.optString("port", "").trim()
                     if (err == null && portOpt.isNotEmpty()) {
                         val np = portOpt.toIntOrNull()
-                        if (np == null || np !in 1024..65535) err = L10n.get(R.string.agent_port_invalid_detail)
-                        else if (np != AgentApiConfig.port(app)) {
+                        if (np == null || np !in 1024..65535) {
+                            err = L10n.get(R.string.agent_port_invalid_detail)
+                        } else if (np != AgentApiConfig.port(app)) {
                             AgentApiConfig.setPort(app, np)
                             needRestart = true
                             changes.add("port=$np")
                         }
                     }
                     val enableOpt = body.optString("agentEnabled", "").trim().lowercase()
-                    if (err == null) when (enableOpt) {
-                        "true", "1", "on" -> {
-                            AgentApiConfig.setEnabled(app, true)
-                            AgentApiService.start(app)
-                            changes.add("agentEnabled=true")
-                        }
-                        "false", "0", "off" -> {
-                            AgentApiConfig.setEnabled(app, false)
-                            AgentApiService.stop(app)
-                            changes.add("agentEnabled=false")
+                    if (err == null) {
+                        when (enableOpt) {
+                            "true", "1", "on" -> {
+                                AgentApiConfig.setEnabled(app, true)
+                                AgentApiService.start(app)
+                                changes.add("agentEnabled=true")
+                            }
+                            "false", "0", "off" -> {
+                                AgentApiConfig.setEnabled(app, false)
+                                AgentApiService.stop(app)
+                                changes.add("agentEnabled=false")
+                            }
                         }
                     }
                     if (err == null && body.optBoolean("rotateToken", false)) {
@@ -336,8 +381,9 @@ class AgentHttpServer(
                         changes.add("token=rotated")
                         needRestart = true
                     }
-                    if (err != null) 400 to JSONObject().put("ok", false).put("error", err)
-                    else {
+                    if (err != null) {
+                        400 to JSONObject().put("ok", false).put("error", err)
+                    } else {
                         AppLogger.i("AgentApi", "设置变更：${changes.joinToString(", ").ifEmpty { "无" }}")
                         val res = JSONObject().put("ok", true)
                             .put("changed", changes)
@@ -359,8 +405,9 @@ class AgentHttpServer(
                     val list = store.loadDevices().toMutableList()
                     val before = list.size
                     list.removeAll { it.id == id }
-                    if (list.size == before) 404 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_device_not_found, id))
-                    else {
+                    if (list.size == before) {
+                        404 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_device_not_found, id))
+                    } else {
                         store.saveDevices(list)
                         AppLogger.i("AgentApi", "删除设备 $id")
                         200 to JSONObject().put("ok", true).put("devices", deviceArray(list))
@@ -373,21 +420,25 @@ class AgentHttpServer(
                     val id = body.optString("id", "")
                     val list = store.loadDevices().toMutableList()
                     val idx = list.indexOfFirst { it.id == id }
-                    if (idx < 0) 404 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_device_not_found, id))
-                    else {
+                    if (idx < 0) {
+                        404 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_device_not_found, id))
+                    } else {
                         val old = list[idx]
                         val updated = old.copy(
                             name = body.optString("name", old.name).ifBlank { old.name },
                             host = body.optString("host", old.host).ifBlank { old.host },
                             port = body.optInt("port", old.port).takeIf { it in 1..65535 } ?: old.port,
-                            enabled = if (body.has("enabled")) body.optBoolean("enabled") else old.enabled,
+                            enabled = if (body.has("enabled")) body.optBoolean("enabled") else old.enabled
                         )
                         list[idx] = updated
                         store.saveDevices(list)
                         AppLogger.i("AgentApi", "更新设备 ${updated.name} ${updated.host}:${updated.port} enabled=${updated.enabled}")
-                        200 to JSONObject().put("ok", true).put("device", JSONObject()
-                            .put("id", updated.id).put("name", updated.name).put("host", updated.host)
-                            .put("port", updated.port).put("enabled", updated.enabled))
+                        200 to JSONObject().put("ok", true).put(
+                            "device",
+                            JSONObject()
+                                .put("id", updated.id).put("name", updated.name).put("host", updated.host)
+                                .put("port", updated.port).put("enabled", updated.enabled)
+                        )
                     }
                 }
 
@@ -407,7 +458,12 @@ class AgentHttpServer(
                     "stop" -> {
                         AgentApiConfig.setEnabled(app, false)
                         AppLogger.i("AgentApi", "CLI 请求停止服务")
-                        Thread { try { Thread.sleep(200) } catch (_: InterruptedException) {}; AgentApiService.stop(app) }.start()
+                        Thread {
+                            try {
+                                Thread.sleep(200)
+                            } catch (_: InterruptedException) {}
+                            AgentApiService.stop(app)
+                        }.start()
                         200 to JSONObject().put("ok", true).put("message", L10n.get(R.string.agent_service_will_stop))
                     }
                     "restart" -> {
@@ -459,12 +515,14 @@ class AgentHttpServer(
             val ok = records.count { it.success }
             val details = JSONArray().apply {
                 records.forEach { r ->
-                    put(JSONObject()
-                        .put("appLabel", r.appLabel)
-                        .put("packageName", r.packageName)
-                        .put("deviceName", r.deviceName)
-                        .put("success", r.success)
-                        .put("message", r.message))
+                    put(
+                        JSONObject()
+                            .put("appLabel", r.appLabel)
+                            .put("packageName", r.packageName)
+                            .put("deviceName", r.deviceName)
+                            .put("success", r.success)
+                            .put("message", r.message)
+                    )
                 }
             }
             AppLogger.i("AgentApi", "外部同步结束：成功 $ok / ${records.size}")
@@ -493,16 +551,18 @@ class AgentHttpServer(
 
     private suspend fun deviceArray(devices: List<TargetDevice>): JSONArray = JSONArray().apply {
         devices.forEach { d ->
-            put(JSONObject()
-                .put("id", d.id)
-                .put("name", d.name)
-                .put("host", d.host)
-                .put("port", d.port)
-                .put("model", d.model)
-                .put("marketName", d.marketName)
-                .put("androidVersion", d.androidVersion)
-                .put("enabled", d.enabled)
-                .put("lastConnected", d.lastConnected))
+            put(
+                JSONObject()
+                    .put("id", d.id)
+                    .put("name", d.name)
+                    .put("host", d.host)
+                    .put("port", d.port)
+                    .put("model", d.model)
+                    .put("marketName", d.marketName)
+                    .put("androidVersion", d.androidVersion)
+                    .put("enabled", d.enabled)
+                    .put("lastConnected", d.lastConnected)
+            )
         }
     }
 

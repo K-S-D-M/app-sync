@@ -5,13 +5,13 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 局域网发现：按网卡 prefixLength 扫当前 WiFi/以太网网段里开着指定 TCP 端口的设备（主机数设上限）。
@@ -37,7 +37,7 @@ object LanScanner {
         val deviceName: String = "",
         val model: String = "",
         val marketName: String = "",
-        val androidVersion: String = "",
+        val androidVersion: String = ""
     )
 
     /**
@@ -53,7 +53,7 @@ object LanScanner {
         val vpnActive: Boolean = false,
         val wifiIp: String? = null,
         val gateway: String? = null,
-        val hasWifi: Boolean = false,
+        val hasWifi: Boolean = false
     ) {
         /** 只有存在虚拟网卡、同时又能找到真实 WiFi/以太网网卡时，才提供“仍然扫描（尝试绕过）” */
         val canBypass: Boolean get() = vpnActive && wifiIp != null
@@ -62,31 +62,27 @@ object LanScanner {
     /** 真实局域网底层网卡：网卡对象 + IPv4 + 网关 */
     private data class LanNet(val network: Network, val ip: String, val gateway: String?, val prefixLength: Int = 24)
 
-    private fun cm(context: Context): ConnectivityManager? =
-        context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private fun cm(context: Context): ConnectivityManager? = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
 
     /** 取 LinkProperties 里的 IPv4；siteLocalOnly=true 时只接受 10/8、172.16/12、192.168/16 这类内网地址 */
-    private fun ipv4Of(props: LinkProperties?, siteLocalOnly: Boolean): String? =
-        props?.linkAddresses
-            ?.map { it.address }
-            ?.filterIsInstance<Inet4Address>()
-            ?.firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress && (!siteLocalOnly || it.isSiteLocalAddress) }
-            ?.hostAddress
+    private fun ipv4Of(props: LinkProperties?, siteLocalOnly: Boolean): String? = props?.linkAddresses
+        ?.map { it.address }
+        ?.filterIsInstance<Inet4Address>()
+        ?.firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress && (!siteLocalOnly || it.isSiteLocalAddress) }
+        ?.hostAddress
 
     /** 真实网卡 IPv4 的前缀长度（子网掩码位数）；取不到默认 /24 */
-    private fun prefixLengthOf(props: LinkProperties?): Int =
-        props?.linkAddresses
-            ?.firstOrNull {
-                val a = it.address
-                a is Inet4Address && !a.isLoopbackAddress && !a.isLinkLocalAddress && a.isSiteLocalAddress
-            }?.prefixLength ?: 24
+    private fun prefixLengthOf(props: LinkProperties?): Int = props?.linkAddresses
+        ?.firstOrNull {
+            val a = it.address
+            a is Inet4Address && !a.isLoopbackAddress && !a.isLinkLocalAddress && a.isSiteLocalAddress
+        }?.prefixLength ?: 24
 
     /** 取默认路由的网关地址：连着对方热点时，它就是对方手机（热点主机）的 IP */
-    private fun gatewayOf(props: LinkProperties?): String? =
-        props?.routes
-            ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
-            ?.gateway
-            ?.hostAddress
+    private fun gatewayOf(props: LinkProperties?): String? = props?.routes
+        ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
+        ?.gateway
+        ?.hostAddress
 
     /**
      * 在所有网络里找非 VPN 的 WiFi（优先）/以太网网卡；没有则返回 null。
@@ -121,30 +117,28 @@ object LanScanner {
      * - 额外枚举 WiFi/以太网底层网卡，拿到真实本机 IP 与默认网关（热点主机 IP）
      * 不读取 SSID / BSSID，因此不需要任何定位权限。
      */
-    fun inspect(context: Context): NetInfo {
-        return runCatching {
-            val c = cm(context)
-            val active = c?.activeNetwork
-            val activeCaps = if (c != null && active != null) c.getNetworkCapabilities(active) else null
-            val activeProps = if (c != null && active != null) c.getLinkProperties(active) else null
-            val activeIp = ipv4Of(activeProps, siteLocalOnly = false)
-            val activeIsVpn = activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-            val lan = findLanNetwork(context)
-            NetInfo(
-                activeIp = activeIp,
-                vpnActive = activeIsVpn || NetCheck.isFakeIp(activeIp),
-                wifiIp = lan?.ip,
-                gateway = lan?.gateway,
-                hasWifi = lan != null,
-            )
-        }.getOrElse { NetInfo() }
-    }
+    fun inspect(context: Context): NetInfo = runCatching {
+        val c = cm(context)
+        val active = c?.activeNetwork
+        val activeCaps = if (c != null && active != null) c.getNetworkCapabilities(active) else null
+        val activeProps = if (c != null && active != null) c.getLinkProperties(active) else null
+        val activeIp = ipv4Of(activeProps, siteLocalOnly = false)
+        val activeIsVpn = activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        val lan = findLanNetwork(context)
+        NetInfo(
+            activeIp = activeIp,
+            vpnActive = activeIsVpn || NetCheck.isFakeIp(activeIp),
+            wifiIp = lan?.ip,
+            gateway = lan?.gateway,
+            hasWifi = lan != null
+        )
+    }.getOrElse { NetInfo() }
 
     suspend fun scan(
         context: Context,
         ports: List<Int> = listOf(5555),
         timeoutMs: Int = 350,
-        bypassVpn: Boolean = false,
+        bypassVpn: Boolean = false
     ): List<FoundDevice> = withContext(Dispatchers.IO) {
         val info = inspect(context)
         // 虚拟网卡还开着且用户没选“仍然扫描（绕过）”：直接不扫，由界面弹窗引导关闭代理
@@ -168,15 +162,18 @@ object LanScanner {
                             // 而不是走 VPN 的 TUN 虚拟网卡（不开 VPN 时普通 Socket 也一样）
                             val socket: Socket = if (bypassVpn || info.vpnActive) {
                                 lan.network.socketFactory.createSocket()
-                            } else Socket()
+                            } else {
+                                Socket()
+                            }
                             socket.use { s ->
                                 s.soTimeout = timeoutMs
                                 // 用字节数组构造 InetAddress：纯 IP 字面量不触发 DNS，避免被代理解析成 fake-ip
                                 s.connect(InetSocketAddress(InetAddress.getByAddress(parseIpv4(ip)), p), timeoutMs)
                                 found.add(FoundDevice(ip, p, ip == me, ip == lan.gateway))
                             }
-                        } catch (_: Exception) { }
-                        finally { latch.countDown() }
+                        } catch (_: Exception) { } finally {
+                            latch.countDown()
+                        }
                     }
                 }
             }
@@ -188,10 +185,8 @@ object LanScanner {
     }
 
     /** 把 "192.168.43.1" 这样的点分 IPv4 转成 4 字节数组 */
-    private fun parseIpv4(ip: String): ByteArray =
-        ip.split('.').map { it.toInt().toByte() }.toByteArray()
+    private fun parseIpv4(ip: String): ByteArray = ip.split('.').map { it.toInt().toByte() }.toByteArray()
 
     /** 只保留 ADB 验证为可用的设备（供「一键添加全部可用」与单元测试复用） */
-    fun availableDevices(devices: List<FoundDevice>): List<FoundDevice> =
-        devices.filter { it.adbOk == true && !it.isSelf }
+    fun availableDevices(devices: List<FoundDevice>): List<FoundDevice> = devices.filter { it.adbOk == true && !it.isSelf }
 }

@@ -2,11 +2,9 @@ package com.lh.appsync
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -18,7 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -57,21 +54,21 @@ fun LogScreen(onBack: () -> Unit) {
                         runCatching { ctx.startActivity(Intent.createChooser(send, L10n.get(R.string.settings_log_share_chooser_title))) }
                     }) { Icon(Icons.Default.Share, stringResource(R.string.settings_log_share)) }
                     IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.DeleteOutline, stringResource(R.string.settings_log_clear_title)) }
-                },
+                }
             )
-        },
+        }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // 级别筛选
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf<AppLogger.Level?>(null, AppLogger.Level.I, AppLogger.Level.W, AppLogger.Level.E).forEach { lv ->
                     FilterChip(
                         selected = filter == lv,
                         onClick = { filter = lv },
-                        label = { Text(if (lv == null) stringResource(R.string.common_all) else lv.name) },
+                        label = { Text(if (lv == null) stringResource(R.string.common_all) else lv.name) }
                     )
                 }
             }
@@ -79,7 +76,7 @@ fun LogScreen(onBack: () -> Unit) {
                 stringResource(R.string.settings_log_count, shown.size, AppLogger.MAX_ENTRIES),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
             if (shown.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -103,7 +100,7 @@ fun LogScreen(onBack: () -> Unit) {
                                 "${fmt.format(Date(e.time))}  ${e.level.name}/${e.tag}",
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = color,
+                                color = color
                             )
                             Text(e.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                         }
@@ -126,7 +123,7 @@ fun LogScreen(onBack: () -> Unit) {
                     refresh++
                 }) { Text(stringResource(R.string.common_clear), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.common_cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
 }

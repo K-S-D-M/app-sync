@@ -3,13 +3,13 @@ package com.lh.appsync
 import dadb.AdbKeyPair
 import dadb.AdbStream
 import dadb.Dadb
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.source
-import java.io.File
-import java.io.Closeable
-import java.io.IOException
 
 /**
  * 用 dadb（纯 Kotlin ADB 客户端）连局域网设备，不需要 adb 二进制，也不需要 root。
@@ -20,39 +20,40 @@ import java.io.IOException
 class AdbClient(private val keyPair: AdbKeyPair? = null) {
 
     // dadb 不传 keyPair 会读 ~/.android/adbkey（安卓上不可用）导致握手无响应，必须用本机生成的密钥对
-    private fun make(host: String, port: Int, connectTimeout: Int, socketTimeout: Int) =
-        Dadb.create(host, port, keyPair = keyPair, connectTimeout = connectTimeout, socketTimeout = socketTimeout)
-
+    private fun make(host: String, port: Int, connectTimeout: Int, socketTimeout: Int) = Dadb.create(host, port, keyPair = keyPair, connectTimeout = connectTimeout, socketTimeout = socketTimeout)
 
     data class DeviceInfo(
-        val model: String, val marketName: String, val androidVersion: String, val sdk: Int,
+        val model: String,
+        val marketName: String,
+        val androidVersion: String,
+        val sdk: Int,
         /** 稳定身份：无线调试端口变化后靠它认回同一台设备 */
-        val androidId: String = "", val serial: String = "",
+        val androidId: String = "",
+        val serial: String = ""
     )
 
     /** 连接并握手，返回设备信息；失败抛异常 */
-    suspend fun connect(host: String, port: Int = 5555): DeviceInfo =
-        withContext(Dispatchers.IO) {
-            val dadb = make(host, port, 8000, 15000)
-            try {
-                val model = dadb.shell("getprop ro.product.model").output.trim()
-                val ver = dadb.shell("getprop ro.build.version.release").output.trim()
-                val sdk = dadb.shell("getprop ro.build.version.sdk").output.trim().toIntOrNull() ?: 0
-                // 销售名：MIUI/HyperOS 用 ro.product.marketname，其它 ROM 可能有 ro.product.odm.marketname
-                val market = dadb.shell("getprop ro.product.marketname").output.trim()
-                    .ifBlank { dadb.shell("getprop ro.product.odm.marketname").output.trim() }
-                    .ifBlank { dadb.shell("getprop ro.product.brand").output.trim() + " " + model }
-                val androidId = runCatching {
-                    dadb.shell("settings get secure android_id").output.trim()
-                }.getOrDefault("").takeUnless { it == "null" } ?: ""
-                val serial = runCatching {
-                    dadb.shell("getprop ro.serialno").output.trim()
-                }.getOrDefault("")
-                DeviceInfo(model, market, ver, sdk, androidId, serial)
-            } finally {
-                runCatching { dadb.close() }
-            }
+    suspend fun connect(host: String, port: Int = 5555): DeviceInfo = withContext(Dispatchers.IO) {
+        val dadb = make(host, port, 8000, 15000)
+        try {
+            val model = dadb.shell("getprop ro.product.model").output.trim()
+            val ver = dadb.shell("getprop ro.build.version.release").output.trim()
+            val sdk = dadb.shell("getprop ro.build.version.sdk").output.trim().toIntOrNull() ?: 0
+            // 销售名：MIUI/HyperOS 用 ro.product.marketname，其它 ROM 可能有 ro.product.odm.marketname
+            val market = dadb.shell("getprop ro.product.marketname").output.trim()
+                .ifBlank { dadb.shell("getprop ro.product.odm.marketname").output.trim() }
+                .ifBlank { dadb.shell("getprop ro.product.brand").output.trim() + " " + model }
+            val androidId = runCatching {
+                dadb.shell("settings get secure android_id").output.trim()
+            }.getOrDefault("").takeUnless { it == "null" } ?: ""
+            val serial = runCatching {
+                dadb.shell("getprop ro.serialno").output.trim()
+            }.getOrDefault("")
+            DeviceInfo(model, market, ver, sdk, androidId, serial)
+        } finally {
+            runCatching { dadb.close() }
         }
+    }
 
     /**
      * 安装一组 APK（base + splits）。
@@ -71,8 +72,11 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
      * 不支持 cmd 的极老设备回退 dadb.install（无字节进度）。
      */
     suspend fun install(
-        host: String, port: Int, apks: List<File>, reinstall: Boolean = true,
-        onProgress: (ByteProgress) -> Unit = {},
+        host: String,
+        port: Int,
+        apks: List<File>,
+        reinstall: Boolean = true,
+        onProgress: (ByteProgress) -> Unit = {}
     ) = withContext(Dispatchers.IO) {
         val dadb = make(host, port, 8000, 120000)
         val conn = Closeable { runCatching { dadb.close() } }
@@ -93,13 +97,14 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
     }
 
     private fun installSession(
-        dadb: Dadb, apks: List<File>, options: Array<String>,
-        onProgress: (ByteProgress) -> Unit,
+        dadb: Dadb,
+        apks: List<File>,
+        options: Array<String>,
+        onProgress: (ByteProgress) -> Unit
     ) {
         val totalBytes = apks.sumOf { it.length() }
         val startedAt = System.currentTimeMillis()
-        fun emit(sent: Long, phase: TransferPhase) =
-            onProgress(ByteProgress(sent, totalBytes, phase, startedAt, System.currentTimeMillis()))
+        fun emit(sent: Long, phase: TransferPhase) = onProgress(ByteProgress(sent, totalBytes, phase, startedAt, System.currentTimeMillis()))
         emit(0, TransferPhase.SENDING)
 
         val createOut = dadb.execCmd("package", "install-create", "-S", totalBytes.toString(), *options)
@@ -113,7 +118,10 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         var writeError: String? = null
         for (apk in apks) {
             if (writeError != null) break
-            if (SyncCoordinator.isStopRequested()) { writeError = L10n.get(R.string.sync_stopped); break }
+            if (SyncCoordinator.isStopRequested()) {
+                writeError = L10n.get(R.string.sync_stopped)
+                break
+            }
             val resp = dadb.execCmd("package", "install-write", "-S", apk.length().toString(), sessionId, apk.name, "-")
                 .use { stream: AdbStream ->
                     // 分块写入并计数：每块 256KB，进度回调节流到约 200ms 一次
@@ -149,44 +157,43 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
      * 同步前预检：一次连接批量拉对方版本表、ABI、密度、剩余空间；
      * 签名逐包尽力而为（dumpsys 解析，查不到不阻断）。失败返回 null（不阻断同步）。
      */
-    suspend fun preflight(host: String, port: Int, packages: List<String>): Preflight.RemoteInfo? =
-        withContext(Dispatchers.IO) {
-            val dadb = make(host, port, 8000, 30000)
-            val conn = Closeable { runCatching { dadb.close() } }
-            SyncCoordinator.register(conn)
-            try {
-                val pkgs = DeviceCompare.parseRemotePackages(
-                    dadb.shell("cmd package list packages -3 --show-versioncode").output
-                )
-                val abiList = runCatching {
-                    dadb.shell("getprop ro.product.cpu.abilist").output.trim()
-                        .split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                }.getOrDefault(emptyList())
-                val density = runCatching {
-                    dadb.shell("getprop ro.sf.lcd_density").output.trim().toIntOrNull() ?: 0
-                }.getOrDefault(0)
-                val free = runCatching {
-                    Preflight.parseDfFreeBytes(dadb.shell("df -k /data").output)
-                }.getOrDefault(-1L)
-                val signers = mutableMapOf<String, String>()
-                // 只对对方已装的包查签名（冲突风险所在），逐个 dumpsys，失败跳过
-                for (pkg in packages) {
-                    if (pkg !in pkgs) continue
-                    if (SyncCoordinator.isStopRequested()) break
-                    runCatching {
-                        val out = dadb.shell("dumpsys package $pkg | grep -i -m 2 signature").output
-                        Preflight.parseRemoteSigner(out)?.let { signers[pkg] = it }
-                    }
+    suspend fun preflight(host: String, port: Int, packages: List<String>): Preflight.RemoteInfo? = withContext(Dispatchers.IO) {
+        val dadb = make(host, port, 8000, 30000)
+        val conn = Closeable { runCatching { dadb.close() } }
+        SyncCoordinator.register(conn)
+        try {
+            val pkgs = DeviceCompare.parseRemotePackages(
+                dadb.shell("cmd package list packages -3 --show-versioncode").output
+            )
+            val abiList = runCatching {
+                dadb.shell("getprop ro.product.cpu.abilist").output.trim()
+                    .split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            }.getOrDefault(emptyList())
+            val density = runCatching {
+                dadb.shell("getprop ro.sf.lcd_density").output.trim().toIntOrNull() ?: 0
+            }.getOrDefault(0)
+            val free = runCatching {
+                Preflight.parseDfFreeBytes(dadb.shell("df -k /data").output)
+            }.getOrDefault(-1L)
+            val signers = mutableMapOf<String, String>()
+            // 只对对方已装的包查签名（冲突风险所在），逐个 dumpsys，失败跳过
+            for (pkg in packages) {
+                if (pkg !in pkgs) continue
+                if (SyncCoordinator.isStopRequested()) break
+                runCatching {
+                    val out = dadb.shell("dumpsys package $pkg | grep -i -m 2 signature").output
+                    Preflight.parseRemoteSigner(out)?.let { signers[pkg] = it }
                 }
-                Preflight.RemoteInfo(pkgs, abiList, density, free, signers)
-            } catch (e: Exception) {
-                AppLogger.w("Preflight", "预检失败（不阻断同步）：${e.message}")
-                null
-            } finally {
-                SyncCoordinator.unregister(conn)
-                runCatching { dadb.close() }
             }
+            Preflight.RemoteInfo(pkgs, abiList, density, free, signers)
+        } catch (e: Exception) {
+            AppLogger.w("Preflight", "预检失败（不阻断同步）：${e.message}")
+            null
+        } finally {
+            SyncCoordinator.unregister(conn)
+            runCatching { dadb.close() }
         }
+    }
 
     /** 卸载对方设备上的指定包（签名冲突时先卸再装） */
     suspend fun uninstall(host: String, port: Int, packageName: String) = withContext(Dispatchers.IO) {
@@ -204,7 +211,9 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         try {
             val out = dadb.shell("cmd package list packages -3 --show-versioncode").output
             DeviceCompare.parseRemotePackages(out)
-        } finally { runCatching { dadb.close() } }
+        } finally {
+            runCatching { dadb.close() }
+        }
     }
 
     /** 查询对方某包在设备上的 APK 路径（base.apk + split APKs），一条命令 */
@@ -214,7 +223,9 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
             val out = dadb.shell("pm path $packageName").output
             out.lineSequence().map { it.trim() }.filter { it.startsWith("package:") }
                 .map { it.removePrefix("package:").trim() }.filter { it.isNotEmpty() }.toList()
-        } finally { runCatching { dadb.close() } }
+        } finally {
+            runCatching { dadb.close() }
+        }
     }
 
     /**
@@ -223,50 +234,69 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
      * 长度回调字节进度（约 200ms 一次）；拿不到总大小时 totalBytes=0 只显示已拉字节。
      */
     suspend fun pullApks(
-        host: String, port: Int, remotePaths: List<String>, localDir: File,
-        onProgress: (ByteProgress) -> Unit = {},
-    ): List<File> =
-        withContext(Dispatchers.IO) {
-            if (remotePaths.isEmpty()) throw IOException(L10n.get(R.string.devices_adb_peer_apk_not_found))
-            localDir.mkdirs()
-            val dadb = make(host, port, 8000, 180000)
-            val conn = Closeable { runCatching { dadb.close() } }
-            SyncCoordinator.register(conn)
-            try {
-                val sizes = remotePaths.map { rp ->
-                    runCatching {
-                        dadb.shell("stat -c %s '$rp'").output.trim().toLongOrNull() ?: 0L
-                    }.getOrDefault(0L)
-                }
-                val totalBytes = sizes.sum()
-                val startedAt = System.currentTimeMillis()
-                var doneBytes = 0L
-                remotePaths.mapIndexed { i, rp ->
-                    val name = rp.substringAfterLast('/').ifBlank { "apk_$i.apk" }
-                    val local = File(localDir, if (i == 0) name else "${i}_$name")
-                    val polling = java.util.concurrent.atomic.AtomicBoolean(true)
-                    val poller = Thread {
-                        while (polling.get()) {
-                            val cur = if (local.exists()) local.length() else 0L
-                            onProgress(ByteProgress(doneBytes + cur, totalBytes,
-                                TransferPhase.SENDING, startedAt, System.currentTimeMillis()))
-                            Thread.sleep(200)
-                        }
-                    }.apply { isDaemon = true; start() }
-                    try {
-                        dadb.pull(local, rp)
-                    } finally {
-                        polling.set(false)
-                    }
-                    if (!local.exists() || local.length() == 0L) throw IOException(L10n.get(R.string.devices_adb_pull_failed, rp))
-                    doneBytes += local.length()
-                    onProgress(ByteProgress(doneBytes, totalBytes,
-                        TransferPhase.SENDING, startedAt, System.currentTimeMillis()))
-                    local
-                }
-            } finally {
-                SyncCoordinator.unregister(conn)
-                runCatching { dadb.close() }
+        host: String,
+        port: Int,
+        remotePaths: List<String>,
+        localDir: File,
+        onProgress: (ByteProgress) -> Unit = {}
+    ): List<File> = withContext(Dispatchers.IO) {
+        if (remotePaths.isEmpty()) throw IOException(L10n.get(R.string.devices_adb_peer_apk_not_found))
+        localDir.mkdirs()
+        val dadb = make(host, port, 8000, 180000)
+        val conn = Closeable { runCatching { dadb.close() } }
+        SyncCoordinator.register(conn)
+        try {
+            val sizes = remotePaths.map { rp ->
+                runCatching {
+                    dadb.shell("stat -c %s '$rp'").output.trim().toLongOrNull() ?: 0L
+                }.getOrDefault(0L)
             }
+            val totalBytes = sizes.sum()
+            val startedAt = System.currentTimeMillis()
+            var doneBytes = 0L
+            remotePaths.mapIndexed { i, rp ->
+                val name = rp.substringAfterLast('/').ifBlank { "apk_$i.apk" }
+                val local = File(localDir, if (i == 0) name else "${i}_$name")
+                val polling = java.util.concurrent.atomic.AtomicBoolean(true)
+                val poller = Thread {
+                    while (polling.get()) {
+                        val cur = if (local.exists()) local.length() else 0L
+                        onProgress(
+                            ByteProgress(
+                                doneBytes + cur,
+                                totalBytes,
+                                TransferPhase.SENDING,
+                                startedAt,
+                                System.currentTimeMillis()
+                            )
+                        )
+                        Thread.sleep(200)
+                    }
+                }.apply {
+                    isDaemon = true
+                    start()
+                }
+                try {
+                    dadb.pull(local, rp)
+                } finally {
+                    polling.set(false)
+                }
+                if (!local.exists() || local.length() == 0L) throw IOException(L10n.get(R.string.devices_adb_pull_failed, rp))
+                doneBytes += local.length()
+                onProgress(
+                    ByteProgress(
+                        doneBytes,
+                        totalBytes,
+                        TransferPhase.SENDING,
+                        startedAt,
+                        System.currentTimeMillis()
+                    )
+                )
+                local
+            }
+        } finally {
+            SyncCoordinator.unregister(conn)
+            runCatching { dadb.close() }
         }
+    }
 }

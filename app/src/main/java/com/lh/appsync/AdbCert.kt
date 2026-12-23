@@ -88,13 +88,12 @@ object AdbCert {
     // ---- 固定算法标识 ----
 
     /** OID 2.5.4.3 = commonName，值用 UTF8String */
-    private fun commonName(cn: String): ByteArray =
-        seq(set(seq(tlv(0x06, byteArrayOf(0x55, 0x04, 0x03)), tlv(0x0C, cn.toByteArray(Charsets.UTF_8)))))
+    private fun commonName(cn: String): ByteArray = seq(set(seq(tlv(0x06, byteArrayOf(0x55, 0x04, 0x03)), tlv(0x0C, cn.toByteArray(Charsets.UTF_8)))))
 
     /** AlgorithmIdentifier: sha256WithRSAEncryption (1.2.840.113549.1.1.11) + NULL 参数 */
     private val ALG_SHA256_RSA: ByteArray = seq(
         tlv(0x06, byteArrayOf(0x2A, 0x86.toByte(), 0x48, 0x86.toByte(), 0xF7.toByte(), 0x0D, 0x01, 0x01, 0x0B)),
-        tlv(0x05, ByteArray(0)),
+        tlv(0x05, ByteArray(0))
     )
 
     /**
@@ -117,12 +116,12 @@ object AdbCert {
         // TBSCertificate
         val tbs = seq(
             tlv(0xA0, integer(BigInteger.valueOf(2))), // version [0] EXPLICIT v3 = 2
-            integer(serial),                            // serialNumber
-            ALG_SHA256_RSA,                             // signature
-            commonName(cn),                             // issuer
+            integer(serial), // serialNumber
+            ALG_SHA256_RSA, // signature
+            commonName(cn), // issuer
             seq(utcTime(notBefore), utcTime(notAfter)), // validity
-            commonName(cn),                             // subject
-            spki,                                       // subjectPublicKeyInfo
+            commonName(cn), // subject
+            spki // subjectPublicKeyInfo
         )
 
         // 用私钥对 TBS 做 SHA256withRSA 签名

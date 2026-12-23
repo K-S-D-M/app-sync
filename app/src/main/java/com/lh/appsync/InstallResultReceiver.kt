@@ -15,9 +15,12 @@ class InstallResultReceiver : BroadcastReceiver() {
 
         // 需要用户在系统弹窗中确认安装：拉起确认界面
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirm = if (android.os.Build.VERSION.SDK_INT >= 33)
+            val confirm = if (android.os.Build.VERSION.SDK_INT >= 33) {
                 intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-            else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_INTENT)
+            }
             if (confirm != null) {
                 runCatching {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)

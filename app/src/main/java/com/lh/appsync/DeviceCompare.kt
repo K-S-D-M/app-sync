@@ -10,11 +10,11 @@ package com.lh.appsync
 object DeviceCompare {
 
     enum class DiffKind {
-        LOCAL_NEWER,    // 本机更新 -> 可推送
-        REMOTE_NEWER,   // 对方更新 -> 只显示，不反向拉
-        SAME,           // 版本相同
-        ONLY_LOCAL,     // 仅本机有
-        ONLY_REMOTE,    // 仅对方有
+        LOCAL_NEWER, // 本机更新 -> 可推送
+        REMOTE_NEWER, // 对方更新 -> 只显示，不反向拉
+        SAME, // 版本相同
+        ONLY_LOCAL, // 仅本机有
+        ONLY_REMOTE // 仅对方有
     }
 
     data class CompareItem(
@@ -24,7 +24,7 @@ object DeviceCompare {
         val localVersionCode: Long,
         val remoteVersionCode: Long,
         val kind: DiffKind,
-        val icon: android.graphics.drawable.Drawable? = null,
+        val icon: android.graphics.drawable.Drawable? = null
     )
 
     /** 解析 `package:xxx versionCode:nnn` 多行输出 */
@@ -50,10 +50,17 @@ object DeviceCompare {
                 app.versionCode < rv -> DiffKind.REMOTE_NEWER
                 else -> DiffKind.SAME
             }
-            out.add(CompareItem(
-                app.packageName, app.label, app.versionName, app.versionCode,
-                rv ?: -1L, kind, app.icon,
-            ))
+            out.add(
+                CompareItem(
+                    app.packageName,
+                    app.label,
+                    app.versionName,
+                    app.versionCode,
+                    rv ?: -1L,
+                    kind,
+                    app.icon
+                )
+            )
         }
         remote.forEach { (pkg, rv) ->
             if (pkg !in localMap) out.add(CompareItem(pkg, pkg, "", -1L, rv, DiffKind.ONLY_REMOTE))

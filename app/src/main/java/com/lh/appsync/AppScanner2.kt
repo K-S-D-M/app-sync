@@ -30,10 +30,17 @@ class AppScanner2(private val context: Context) {
                 } else {
                     pm.getPackageInfo(info.packageName, 0)
                 }
-            } catch (e: Exception) { null } ?: continue
+            } catch (e: Exception) {
+                null
+            } ?: continue
 
             val versionName = pkgInfo.versionName ?: ""
-            val versionCode = if (Build.VERSION.SDK_INT >= 28) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
+            val versionCode = if (Build.VERSION.SDK_INT >= 28) {
+                pkgInfo.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                pkgInfo.versionCode.toLong()
+            }
             val ai = pkgInfo.applicationInfo
             val paths = buildList {
                 ai?.sourceDir?.let { add(it) }
@@ -46,17 +53,19 @@ class AppScanner2(private val context: Context) {
                 iconCache.put(info.packageName, it)
             }
 
-            result.add(AppEntry(
-                packageName = info.packageName,
-                label = info.loadLabel(pm).toString(),
-                versionName = versionName,
-                versionCode = versionCode,
-                isSystem = isSystem,
-                apkPaths = paths,
-                totalBytes = totalBytes,
-                icon = icon,
-                lastUpdated = pkgInfo.lastUpdateTime,
-            ))
+            result.add(
+                AppEntry(
+                    packageName = info.packageName,
+                    label = info.loadLabel(pm).toString(),
+                    versionName = versionName,
+                    versionCode = versionCode,
+                    isSystem = isSystem,
+                    apkPaths = paths,
+                    totalBytes = totalBytes,
+                    icon = icon,
+                    lastUpdated = pkgInfo.lastUpdateTime
+                )
+            )
         }
         return result.sortedBy { it.label.lowercase() }
     }

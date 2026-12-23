@@ -37,8 +37,10 @@ object LocalInstaller {
             val intent = Intent(ACTION_RESULT).setPackage(ctx.packageName)
                 .putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, packageName)
             val pending = PendingIntent.getBroadcast(
-                ctx, sessionId, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                ctx,
+                sessionId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             )
             session.commit(pending.intentSender)
         } finally {

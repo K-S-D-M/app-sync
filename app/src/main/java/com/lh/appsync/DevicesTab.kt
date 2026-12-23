@@ -2,60 +2,20 @@
 
 package com.lh.appsync
 
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.toBitmap
-import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun DevicesTab(vm: SyncViewModel) {
@@ -90,7 +50,7 @@ fun DevicesTab(vm: SyncViewModel) {
             item {
                 Card(
                     Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.DevicesOther, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -106,7 +66,7 @@ fun DevicesTab(vm: SyncViewModel) {
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -117,16 +77,24 @@ fun DevicesTab(vm: SyncViewModel) {
                             Text(
                                 if (d.model.isNotBlank() || d.marketName.isNotBlank()) {
                                     val title = d.marketName.ifBlank { d.model }
-                                    val extra = if (d.marketName.isNotBlank() && d.model.isNotBlank() && d.marketName != d.model)
-                                        "（${d.model}）" else ""
+                                    val extra = if (d.marketName.isNotBlank() && d.model.isNotBlank() && d.marketName != d.model) {
+                                        "（${d.model}）"
+                                    } else {
+                                        ""
+                                    }
                                     "$title$extra · Android ${d.androidVersion} · ${d.host}:${d.port}"
-                                } else stringResource(R.string.devices_host_port_untested, d.host, d.port),
+                                } else {
+                                    stringResource(R.string.devices_host_port_untested, d.host, d.port)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = {
-                            editDevice = d; editName = d.name; editHost = d.host; editPort = d.port.toString()
+                            editDevice = d
+                            editName = d.name
+                            editHost = d.host
+                            editPort = d.port.toString()
                         }) {
                             Icon(Icons.Default.Edit, stringResource(R.string.devices_cd_edit), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -139,13 +107,13 @@ fun DevicesTab(vm: SyncViewModel) {
                             onClick = { vm.testDevice(d.id) },
                             enabled = !busy,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(12.dp)
                         ) { Text(stringResource(R.string.devices_test_connection)) }
                         Button(
                             onClick = { vm.openCompare(d) },
                             enabled = !busy,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(12.dp)
                         ) { Text(stringResource(R.string.devices_compare_apps)) }
                     }
                 }
@@ -159,9 +127,12 @@ fun DevicesTab(vm: SyncViewModel) {
                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (info?.vpnActive == true) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-                    else MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
+                    containerColor = if (info?.vpnActive == true) {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    }
+                )
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     when {
@@ -173,17 +144,23 @@ fun DevicesTab(vm: SyncViewModel) {
                                 Text(stringResource(R.string.devices_vpn_detected_tun), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                             }
                             Text(
-                                if (info.activeIp != null) stringResource(R.string.devices_vpn_active_with_ip, info.activeIp.orEmpty())
-                                else stringResource(R.string.devices_vpn_active_no_ip),
+                                if (info.activeIp != null) {
+                                    stringResource(R.string.devices_vpn_active_with_ip, info.activeIp.orEmpty())
+                                } else {
+                                    stringResource(R.string.devices_vpn_active_no_ip)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (info.wifiIp != null) {
                                 Text(
-                                    if (info.gateway != null) stringResource(R.string.devices_wifi_adapter_with_gateway, info.wifiIp.orEmpty(), info.gateway.orEmpty())
-                                    else stringResource(R.string.devices_wifi_adapter_no_gateway, info.wifiIp.orEmpty()),
+                                    if (info.gateway != null) {
+                                        stringResource(R.string.devices_wifi_adapter_with_gateway, info.wifiIp.orEmpty(), info.gateway.orEmpty())
+                                    } else {
+                                        stringResource(R.string.devices_wifi_adapter_no_gateway, info.wifiIp.orEmpty())
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -196,13 +173,16 @@ fun DevicesTab(vm: SyncViewModel) {
                             Text(
                                 stringResource(R.string.devices_local_gateway_ip, info.wifiIp.orEmpty(), info.gateway ?: stringResource(R.string.devices_gateway_not_read)),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                if (info.gateway != null) stringResource(R.string.devices_gateway_hint_has)
-                                else stringResource(R.string.devices_gateway_hint_none),
+                                if (info.gateway != null) {
+                                    stringResource(R.string.devices_gateway_hint_has)
+                                } else {
+                                    stringResource(R.string.devices_gateway_hint_none)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         else -> {
@@ -242,10 +222,21 @@ fun DevicesTab(vm: SyncViewModel) {
                 }
                 Spacer(Modifier.width(6.dp))
                 FilledTonalButton(onClick = { vm.scanLan() }, enabled = !scanningLan, shape = RoundedCornerShape(20.dp)) {
-                    if (scanningLan) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    else Icon(Icons.Default.WifiFind, null, Modifier.size(18.dp))
+                    if (scanningLan) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.WifiFind, null, Modifier.size(18.dp))
+                    }
                     Spacer(Modifier.width(6.dp))
-                    Text(if (scanningLan) stringResource(R.string.devices_scanning) else if (verifyingFound) stringResource(R.string.devices_verifying) else stringResource(R.string.devices_scan))
+                    Text(
+                        if (scanningLan) {
+                            stringResource(R.string.devices_scanning)
+                        } else if (verifyingFound) {
+                            stringResource(R.string.devices_verifying)
+                        } else {
+                            stringResource(R.string.devices_scan)
+                        }
+                    )
                 }
             }
             val scanPorts by vm.scanPorts.collectAsState()
@@ -256,7 +247,7 @@ fun DevicesTab(vm: SyncViewModel) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 shape = RoundedCornerShape(12.dp),
-                textStyle = MaterialTheme.typography.bodySmall,
+                textStyle = MaterialTheme.typography.bodySmall
             )
         }
 
@@ -267,7 +258,7 @@ fun DevicesTab(vm: SyncViewModel) {
                     FilledTonalButton(
                         onClick = { vm.addAllAvailableFound() },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.AddCircle, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -303,7 +294,7 @@ fun DevicesTab(vm: SyncViewModel) {
                     headlineContent = {
                         Text(
                             nameLine + if (f.deviceName.isNotBlank() && f.isGateway) stringResource(R.string.devices_hotspot_host_suffix) else "",
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Medium
                         )
                     },
                     supportingContent = { Text(subLine, style = MaterialTheme.typography.bodySmall) },
@@ -319,12 +310,12 @@ fun DevicesTab(vm: SyncViewModel) {
                                 true -> MaterialTheme.colorScheme.primary
                                 false -> MaterialTheme.colorScheme.error
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            }
                         )
                     },
                     trailingContent = {
                         if (!f.isSelf) TextButton(onClick = { vm.addDeviceFromFound(f) }) { Text(stringResource(R.string.devices_add)) }
-                    },
+                    }
                 )
             }
         } else if (!scanningLan && found.isEmpty()) {
@@ -356,12 +347,15 @@ fun DevicesTab(vm: SyncViewModel) {
                     onClick = {
                         if (name.isNotBlank() && host.isNotBlank()) {
                             vm.addDevice(name, host, port.toIntOrNull() ?: 5555)
-                            name = ""; host = ""; port = "5555"; showDialog = false
+                            name = ""
+                            host = ""
+                            port = "5555"
+                            showDialog = false
                         }
-                    },
+                    }
                 ) { Text(stringResource(R.string.devices_add)) }
             },
-            dismissButton = { TextButton({ showDialog = false }) { Text(stringResource(R.string.common_cancel)) } },
+            dismissButton = { TextButton({ showDialog = false }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
 
@@ -383,10 +377,10 @@ fun DevicesTab(vm: SyncViewModel) {
                             vm.updateDevice(d.id, editName, editHost, editPort.toIntOrNull() ?: 5555)
                             editDevice = null
                         }
-                    },
+                    }
                 ) { Text(stringResource(R.string.devices_save)) }
             },
-            dismissButton = { TextButton({ editDevice = null }) { Text(stringResource(R.string.common_cancel)) } },
+            dismissButton = { TextButton({ editDevice = null }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
 
@@ -403,34 +397,45 @@ fun DevicesTab(vm: SyncViewModel) {
                         Text(
                             stringResource(R.string.devices_fake_ip_explain),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(stringResource(R.string.devices_vpn_recommended), fontWeight = FontWeight.Medium)
                     if (info.wifiIp != null) {
                         Text(
-                            if (info.gateway != null) stringResource(R.string.devices_vpn_wifi_found_with_gateway, info.wifiIp.orEmpty(), info.gateway.orEmpty())
-                            else stringResource(R.string.devices_vpn_wifi_found_no_gateway, info.wifiIp.orEmpty()),
-                            style = MaterialTheme.typography.bodySmall,
+                            if (info.gateway != null) {
+                                stringResource(R.string.devices_vpn_wifi_found_with_gateway, info.wifiIp.orEmpty(), info.gateway.orEmpty())
+                            } else {
+                                stringResource(R.string.devices_vpn_wifi_found_no_gateway, info.wifiIp.orEmpty())
+                            },
+                            style = MaterialTheme.typography.bodySmall
                         )
                     } else {
                         Text(
                             stringResource(R.string.devices_vpn_no_wifi),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { vm.dismissVpnNotice(); vm.scanLan() }) { Text(stringResource(R.string.devices_recheck_scan)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.dismissVpnNotice()
+                    vm.scanLan()
+                }) { Text(stringResource(R.string.devices_recheck_scan)) }
+            },
             dismissButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     if (info.canBypass) {
-                        TextButton(onClick = { vm.dismissVpnNotice(); vm.scanLan(bypassVpn = true) }) { Text(stringResource(R.string.devices_scan_anyway_bypass)) }
+                        TextButton(onClick = {
+                            vm.dismissVpnNotice()
+                            vm.scanLan(bypassVpn = true)
+                        }) { Text(stringResource(R.string.devices_scan_anyway_bypass)) }
                     }
                     TextButton(onClick = { vm.dismissVpnNotice() }) { Text(stringResource(R.string.common_cancel)) }
                 }
-            },
+            }
         )
     }
 
@@ -445,31 +450,31 @@ fun DevicesTab(vm: SyncViewModel) {
                     Text(stringResource(R.string.devices_ip_guide_step1_title), fontWeight = FontWeight.Medium)
                     Text(
                         stringResource(R.string.devices_ip_guide_step1_body),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall
                     )
                     Text(stringResource(R.string.devices_ip_guide_step2_title), fontWeight = FontWeight.Medium)
                     Text(
                         stringResource(R.string.devices_ip_guide_step2_body),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall
                     )
                     Text(stringResource(R.string.devices_ip_guide_step3_title), fontWeight = FontWeight.Medium)
                     Text(
                         stringResource(R.string.devices_ip_guide_step3_body),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall
                     )
                     Text(stringResource(R.string.devices_ip_guide_step4_title), fontWeight = FontWeight.Medium)
                     Text(
                         stringResource(R.string.devices_ip_guide_step4_body),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall
                     )
                     Text(
                         stringResource(R.string.devices_ip_guide_adb_note),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { showIpGuide = false }) { Text(stringResource(R.string.common_got_it)) } },
+            confirmButton = { TextButton(onClick = { showIpGuide = false }) { Text(stringResource(R.string.common_got_it)) } }
         )
     }
 }
@@ -480,4 +485,3 @@ fun OutlineButton(onClick: () -> Unit, modifier: Modifier = Modifier, text: () -
         Text(text())
     }
 }
-

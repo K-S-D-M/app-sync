@@ -14,7 +14,7 @@ data class ByteProgress(
     val totalBytes: Long = 0,
     val phase: TransferPhase = TransferPhase.SENDING,
     val startedAtMs: Long = 0,
-    val updatedAtMs: Long = 0,
+    val updatedAtMs: Long = 0
 ) {
     val percent: Int
         get() = if (totalBytes <= 0) 0 else ((sentBytes * 100) / totalBytes).toInt().coerceIn(0, 100)
@@ -70,22 +70,29 @@ object Preflight {
         val densityDpi: Int = 0,
         val freeBytes: Long = -1,
         /** 包名 -> 对方签名摘要（尽力而为，查不到为空） */
-        val signers: Map<String, String> = emptyMap(),
+        val signers: Map<String, String> = emptyMap()
     )
 
     data class Result(
         val decision: Decision,
         val message: String,
-        val warnings: List<String> = emptyList(),
+        val warnings: List<String> = emptyList()
     )
 
     private val ABI_SPLITS = mapOf(
-        "arm64_v8a" to "arm64-v8a", "armeabi_v7a" to "armeabi-v7a",
-        "x86_64" to "x86_64", "x86" to "x86",
+        "arm64_v8a" to "arm64-v8a",
+        "armeabi_v7a" to "armeabi-v7a",
+        "x86_64" to "x86_64",
+        "x86" to "x86"
     )
     private val DENSITY_SPLITS = mapOf(
-        "ldpi" to 120, "mdpi" to 160, "hdpi" to 240, "xhdpi" to 320,
-        "xxhdpi" to 480, "xxxhdpi" to 640, "tvdpi" to 213,
+        "ldpi" to 120,
+        "mdpi" to 160,
+        "hdpi" to 240,
+        "xhdpi" to 320,
+        "xxhdpi" to 480,
+        "xxxhdpi" to 640,
+        "tvdpi" to 213
     )
 
     /**
@@ -98,7 +105,7 @@ object Preflight {
         totalBytes: Long,
         splitNames: List<String>,
         localSigner: String?,
-        remote: RemoteInfo?,
+        remote: RemoteInfo?
     ): Result {
         if (remote == null) return Result(Decision.PROCEED, L10n.get(R.string.sync_progress_preflight_no_peer_info))
         val warnings = mutableListOf<String>()
@@ -107,8 +114,11 @@ object Preflight {
         if (remoteVersion != null && remoteVersion >= localVersionCode) {
             return Result(
                 Decision.SKIP_UP_TO_DATE,
-                if (remoteVersion == localVersionCode) L10n.get(R.string.sync_progress_preflight_same_version, remoteVersion)
-                else L10n.get(R.string.sync_progress_preflight_peer_newer, remoteVersion, localVersionCode),
+                if (remoteVersion == localVersionCode) {
+                    L10n.get(R.string.sync_progress_preflight_same_version, remoteVersion)
+                } else {
+                    L10n.get(R.string.sync_progress_preflight_peer_newer, remoteVersion, localVersionCode)
+                }
             )
         }
 
@@ -116,7 +126,8 @@ object Preflight {
         val abiSplits = splitNames.mapNotNull { name ->
             ABI_SPLITS.entries.firstOrNull { name.contains(it.key) }?.value
         }.distinct()
-        if (abiSplits.isNotEmpty() && remote.abiList.isNotEmpty() &&
+        if (abiSplits.isNotEmpty() &&
+            remote.abiList.isNotEmpty() &&
             abiSplits.none { it in remote.abiList }
         ) {
             return Result(Decision.SKIP_ABI, L10n.get(R.string.sync_progress_preflight_abi_unsupported, abiSplits.joinToString()))
@@ -125,21 +136,23 @@ object Preflight {
         if (remote.freeBytes in 0 until (totalBytes * 12 / 10)) {
             return Result(
                 Decision.SKIP_SPACE,
-                L10n.get(R.string.sync_progress_preflight_insufficient_space, ByteProgress.formatBytes(remote.freeBytes), ByteProgress.formatBytes(totalBytes)),
+                L10n.get(R.string.sync_progress_preflight_insufficient_space, ByteProgress.formatBytes(remote.freeBytes), ByteProgress.formatBytes(totalBytes))
             )
         }
 
         val densitySplits = splitNames.mapNotNull { name ->
             DENSITY_SPLITS.entries.firstOrNull { name.contains(it.key) }?.value
         }
-        if (densitySplits.isNotEmpty() && remote.densityDpi > 0 &&
+        if (densitySplits.isNotEmpty() &&
+            remote.densityDpi > 0 &&
             densitySplits.none { kotlin.math.abs(it - remote.densityDpi) <= 80 }
         ) {
             warnings.add(L10n.get(R.string.sync_progress_preflight_density_mismatch, remote.densityDpi))
         }
 
         val remoteSigner = remote.signers[packageName]
-        if (!localSigner.isNullOrBlank() && !remoteSigner.isNullOrBlank() &&
+        if (!localSigner.isNullOrBlank() &&
+            !remoteSigner.isNullOrBlank() &&
             !localSigner.equals(remoteSigner, ignoreCase = true)
         ) {
             warnings.add(L10n.get(R.string.sync_progress_preflight_signer_mismatch))
@@ -209,8 +222,7 @@ object Subnet {
         return v
     }
 
-    fun formatIpv4(v: Long): String =
-        "${(v shr 24) and 0xFF}.${(v shr 16) and 0xFF}.${(v shr 8) and 0xFF}.${v and 0xFF}"
+    fun formatIpv4(v: Long): String = "${(v shr 24) and 0xFF}.${(v shr 16) and 0xFF}.${(v shr 8) and 0xFF}.${v and 0xFF}"
 }
 
 /** 端口输入解析（UI 与 Agent 共用）：逗号/空格/分号分隔，支持范围 5000-5010，范围长度设上限防扫爆 */

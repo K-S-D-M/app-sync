@@ -1,16 +1,16 @@
 package com.lh.appsync
 
+import java.io.ByteArrayInputStream
+import java.security.KeyPairGenerator
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.security.interfaces.RSAPrivateCrtKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.security.KeyPairGenerator
-import java.security.cert.CertificateFactory
-import java.security.cert.X509Certificate
-import java.security.interfaces.RSAPrivateCrtKey
 
 /** 纯 JVM 单元测试：覆盖不需要 Android 运行环境的逻辑 */
 class LogicTests {
@@ -35,23 +35,23 @@ class LogicTests {
     fun classifyInstallFailures() {
         assertEquals(
             InstallFailures.Kind.SIGNATURE_MISMATCH,
-            InstallFailures.classify("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package x signatures do not match]").kind,
+            InstallFailures.classify("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package x signatures do not match]").kind
         )
         assertEquals(
             InstallFailures.Kind.VERSION_DOWNGRADE,
-            InstallFailures.classify("Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]").kind,
+            InstallFailures.classify("Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]").kind
         )
         assertEquals(
             InstallFailures.Kind.INSUFFICIENT_STORAGE,
-            InstallFailures.classify("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]").kind,
+            InstallFailures.classify("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]").kind
         )
         assertEquals(
             InstallFailures.Kind.NO_MATCHING_ABIS,
-            InstallFailures.classify("Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries]").kind,
+            InstallFailures.classify("Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries]").kind
         )
         assertEquals(
             InstallFailures.Kind.CONNECTION,
-            InstallFailures.classify("java.net.SocketTimeoutException: timeout").kind,
+            InstallFailures.classify("java.net.SocketTimeoutException: timeout").kind
         )
         assertEquals(InstallFailures.Kind.OTHER, InstallFailures.classify("something else").kind)
     }
@@ -114,7 +114,7 @@ class LogicTests {
             LanScanner.FoundDevice("192.168.1.11", adbOk = false),
             LanScanner.FoundDevice("192.168.1.12", adbOk = null),
             LanScanner.FoundDevice("192.168.1.1", isSelf = true, adbOk = true),
-            LanScanner.FoundDevice("192.168.1.20", adbOk = true, isGateway = true),
+            LanScanner.FoundDevice("192.168.1.20", adbOk = true, isGateway = true)
         )
         val avail = LanScanner.availableDevices(list)
         assertEquals(2, avail.size)

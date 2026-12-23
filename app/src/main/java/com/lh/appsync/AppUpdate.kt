@@ -1,13 +1,12 @@
 package com.lh.appsync
 
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileInputStream
@@ -17,6 +16,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import org.json.JSONObject
 
 /**
  * 项目主页、版本更新检查与应用内下载安装。
@@ -35,7 +35,7 @@ object AppUpdate {
     // 镜像站：仅用于加速访问公开仓库，按可用性回退
     private val API_SOURCES = listOf(
         "https://api.github.com/$API_PATH",
-        "https://gh-proxy.com/https://api.github.com/$API_PATH",
+        "https://gh-proxy.com/https://api.github.com/$API_PATH"
     )
     private val DOWNLOAD_PREFIXES = listOf("", "https://gh-proxy.com/", "https://ghproxy.net/")
 
@@ -47,7 +47,7 @@ object AppUpdate {
         /** APK 文件名（Release 资产名），用于匹配日志末尾的哈希行 */
         val apkName: String = "app-release.apk",
         /** 更新日志末尾声明的 APK SHA-256（小写 hex）；null 表示日志未声明 */
-        val sha256: String? = null,
+        val sha256: String? = null
     )
 
     sealed interface CheckResult {
@@ -69,7 +69,10 @@ object AppUpdate {
             try {
                 val obj = JSONObject(text)
                 val tag = obj.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
-                if (tag.isEmpty()) { lastErr = L10n.get(R.string.settings_update_cannot_parse_version); continue }
+                if (tag.isEmpty()) {
+                    lastErr = L10n.get(R.string.settings_update_cannot_parse_version)
+                    continue
+                }
                 val url = obj.optString("html_url", RELEASES_URL).ifBlank { RELEASES_URL }
                 val notes = obj.optString("body", "").trim()
                 val asset = findApkAsset(obj.optJSONArray("assets"))
@@ -110,7 +113,10 @@ object AppUpdate {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = true
                 val code = conn.responseCode
-                if (code != 200) { lastErr = "HTTP $code"; continue }
+                if (code != 200) {
+                    lastErr = "HTTP $code"
+                    continue
+                }
                 val total = conn.contentLengthLong
                 val buf = ByteArray(32 * 1024)
                 var read = 0L
@@ -155,7 +161,11 @@ object AppUpdate {
                 }
                 val apk = File(dir, "app-release-latest.apk")
                 if (apk.exists()) apk.delete()
-                if (!tmp.renameTo(apk)) { lastErr = L10n.get(R.string.settings_update_save_package_failed); tmp.delete(); continue }
+                if (!tmp.renameTo(apk)) {
+                    lastErr = L10n.get(R.string.settings_update_save_package_failed)
+                    tmp.delete()
+                    continue
+                }
                 onProgress(100)
                 return DownloadResult.Ready(apk)
             } catch (e: Exception) {
@@ -172,8 +182,10 @@ object AppUpdate {
     fun installApk(context: Context, file: File): Boolean {
         if (!context.packageManager.canRequestPackageInstalls()) {
             runCatching {
-                val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
             }
             return false
@@ -289,7 +301,8 @@ object AppUpdate {
             if (Build.VERSION.SDK_INT >= 33) {
                 pm.getPackageInfo(ctx.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
             } else {
-                @Suppress("DEPRECATION") pm.getPackageInfo(ctx.packageName, flags)
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(ctx.packageName, flags)
             }
         }.getOrNull() ?: return L10n.get(R.string.settings_update_cannot_read_current_signature)
         val archiveCerts = signingCertDigests(archive)

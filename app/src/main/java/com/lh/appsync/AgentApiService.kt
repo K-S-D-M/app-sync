@@ -43,9 +43,17 @@ class AgentApiService : Service() {
         /** 重启服务（改端口/重置配置后生效）：延迟一点，让当前 HTTP 响应先发出去 */
         fun restart(ctx: Context) {
             Thread {
-                try { Thread.sleep(300) } catch (_: InterruptedException) { return@Thread }
+                try {
+                    Thread.sleep(300)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
                 stop(ctx)
-                try { Thread.sleep(200) } catch (_: InterruptedException) { return@Thread }
+                try {
+                    Thread.sleep(200)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
                 start(ctx)
             }.start()
         }
@@ -109,12 +117,14 @@ class AgentApiService : Service() {
                 NotificationChannel(CHANNEL_ID, L10n.get(R.string.agent_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
                     description = L10n.get(R.string.agent_channel_description)
                     setShowBadge(false)
-                },
+                }
             )
         }
         val tap = PendingIntent.getActivity(
-            ctx, 0, Intent(ctx, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ctx,
+            0,
+            Intent(ctx, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)

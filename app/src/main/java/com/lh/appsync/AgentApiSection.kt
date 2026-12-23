@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,8 +41,10 @@ fun AgentApiSection() {
             }
         }
         ContextCompat.registerReceiver(
-            ctx, receiver, IntentFilter(AgentApiService.ACTION_STATE_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            ctx,
+            receiver,
+            IntentFilter(AgentApiService.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
         )
         onDispose { runCatching { ctx.unregisterReceiver(receiver) } }
     }
@@ -55,8 +56,9 @@ fun AgentApiSection() {
     }
 
     Card(
-        Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -71,7 +73,10 @@ fun AgentApiSection() {
                     onCheckedChange = { on ->
                         if (on) {
                             val p = portText.toIntOrNull()?.coerceIn(1024, 65535)
-                            if (p == null) { toast(L10n.get(R.string.agent_port_invalid)); return@Switch }
+                            if (p == null) {
+                                toast(L10n.get(R.string.agent_port_invalid))
+                                return@Switch
+                            }
                             AgentApiConfig.setPort(ctx, p)
                             AgentApiConfig.setEnabled(ctx, true)
                             AgentApiService.start(ctx)
@@ -79,7 +84,7 @@ fun AgentApiSection() {
                             AgentApiConfig.setEnabled(ctx, false)
                             AgentApiService.stop(ctx)
                         }
-                    },
+                    }
                 )
             }
 
@@ -99,7 +104,7 @@ fun AgentApiSection() {
                 Text(
                     stringResource(R.string.agent_curl_example, token, addr),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -110,12 +115,12 @@ fun AgentApiSection() {
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !running,
+                enabled = !running
             )
             Text(
                 stringResource(R.string.agent_description),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -128,12 +133,15 @@ fun AgentApiSection() {
             confirmButton = {
                 TextButton(onClick = {
                     token = AgentApiConfig.rotateToken(ctx)
-                    if (running) { AgentApiService.stop(ctx); AgentApiService.start(ctx) }
+                    if (running) {
+                        AgentApiService.stop(ctx)
+                        AgentApiService.start(ctx)
+                    }
                     confirmReset = false
                     toast(L10n.get(R.string.agent_token_reset))
                 }) { Text(stringResource(R.string.agent_reset), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.common_cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
 }

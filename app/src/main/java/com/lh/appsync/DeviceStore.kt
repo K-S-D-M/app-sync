@@ -45,7 +45,7 @@ class DeviceStore(private val context: Context) {
                     lastConnected = o.optLong("lastConnected"),
                     enabled = o.optBoolean("enabled", true),
                     androidId = o.optString("androidId"),
-                    serial = o.optString("serial"),
+                    serial = o.optString("serial")
                 )
             }
         }.getOrDefault(emptyList())
@@ -54,19 +54,27 @@ class DeviceStore(private val context: Context) {
     suspend fun saveDevices(devices: List<TargetDevice>) {
         val arr = JSONArray()
         devices.forEach { d ->
-            arr.put(JSONObject().apply {
-                put("id", d.id); put("name", d.name); put("host", d.host); put("port", d.port)
-                put("model", d.model); put("marketName", d.marketName); put("androidVersion", d.androidVersion)
-                put("lastSeen", d.lastSeen); put("lastConnected", d.lastConnected)
-                put("enabled", d.enabled)
-                put("androidId", d.androidId); put("serial", d.serial)
-            })
+            arr.put(
+                JSONObject().apply {
+                    put("id", d.id)
+                    put("name", d.name)
+                    put("host", d.host)
+                    put("port", d.port)
+                    put("model", d.model)
+                    put("marketName", d.marketName)
+                    put("androidVersion", d.androidVersion)
+                    put("lastSeen", d.lastSeen)
+                    put("lastConnected", d.lastConnected)
+                    put("enabled", d.enabled)
+                    put("androidId", d.androidId)
+                    put("serial", d.serial)
+                }
+            )
         }
         context.dataStore.edit { it[KEY_DEVICES] = arr.toString() }
     }
 
-    suspend fun loadHistory(): List<SyncRecord> =
-        parseHistory(context.dataStore.data.first()[KEY_HISTORY])
+    suspend fun loadHistory(): List<SyncRecord> = parseHistory(context.dataStore.data.first()[KEY_HISTORY])
 
     suspend fun appendHistory(records: List<SyncRecord>) {
         if (records.isEmpty()) return
@@ -89,7 +97,7 @@ class DeviceStore(private val context: Context) {
                     deviceId = o.optString("deviceId"), deviceName = o.optString("deviceName"),
                     packageName = o.optString("packageName"), appLabel = o.optString("appLabel"),
                     versionName = o.optString("versionName"), versionCode = o.optLong("versionCode"),
-                    success = o.optBoolean("success"), message = o.optString("message"),
+                    success = o.optBoolean("success"), message = o.optString("message")
                 )
             }
         }.getOrDefault(emptyList())
@@ -98,13 +106,20 @@ class DeviceStore(private val context: Context) {
     private fun historyToJson(records: List<SyncRecord>): String {
         val arr = JSONArray()
         records.forEach { r ->
-            arr.put(JSONObject().apply {
-                put("id", r.id); put("timestamp", r.timestamp)
-                put("deviceId", r.deviceId); put("deviceName", r.deviceName)
-                put("packageName", r.packageName); put("appLabel", r.appLabel)
-                put("versionName", r.versionName); put("versionCode", r.versionCode)
-                put("success", r.success); put("message", r.message)
-            })
+            arr.put(
+                JSONObject().apply {
+                    put("id", r.id)
+                    put("timestamp", r.timestamp)
+                    put("deviceId", r.deviceId)
+                    put("deviceName", r.deviceName)
+                    put("packageName", r.packageName)
+                    put("appLabel", r.appLabel)
+                    put("versionName", r.versionName)
+                    put("versionCode", r.versionCode)
+                    put("success", r.success)
+                    put("message", r.message)
+                }
+            )
         }
         return arr.toString()
     }

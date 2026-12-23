@@ -1,6 +1,8 @@
 package com.lh.appsync
 
 import android.content.Context
+import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -8,8 +10,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.util.UUID
 
 /**
  * 同步编排层：预检 -> 取 APK（免拷贝直传优先）-> 多设备并发安装（2 路）-> 记历史。
@@ -18,7 +18,7 @@ import java.util.UUID
  */
 class SyncEngine(
     private val context: Context,
-    private val adb: AdbClient = AdbClient(AdbKeyAssets.keyPair(context)),
+    private val adb: AdbClient = AdbClient(AdbKeyAssets.keyPair(context))
 ) {
 
     data class Progress(
@@ -32,7 +32,7 @@ class SyncEngine(
         val finished: Boolean = false,
         /** 当前传输的字节进度（并发时显示最近更新的一路） */
         val bytes: ByteProgress? = null,
-        val transferLabel: String = "",
+        val transferLabel: String = ""
     )
 
     /** 一条需要弹窗/通知的安装失败记录 */
@@ -42,11 +42,10 @@ class SyncEngine(
         val deviceId: String,
         val deviceName: String,
         val rawMessage: String,
-        val info: InstallFailures.Info,
+        val info: InstallFailures.Info
     )
 
-    fun needsNotice(kind: InstallFailures.Kind): Boolean =
-        kind != InstallFailures.Kind.CONNECTION && kind != InstallFailures.Kind.OTHER
+    fun needsNotice(kind: InstallFailures.Kind): Boolean = kind != InstallFailures.Kind.CONNECTION && kind != InstallFailures.Kind.OTHER
 
     // 停止标记与全局锁统一走 SyncCoordinator，UI / Agent 任一入口停止都生效
     fun requestStop() = SyncCoordinator.requestStop()
@@ -62,7 +61,7 @@ class SyncEngine(
         devices: List<TargetDevice>,
         deviceApps: Map<String, Set<String>>? = null,
         onProgress: (Progress) -> Unit = {},
-        onFailure: (FailureNotice) -> Unit = {},
+        onFailure: (FailureNotice) -> Unit = {}
     ): List<SyncRecord> = withContext(Dispatchers.IO) {
         if (!SyncCoordinator.tryStart()) throw IllegalStateException(L10n.get(R.string.sync_sync_already_running))
         try {
@@ -77,7 +76,7 @@ class SyncEngine(
         devices: List<TargetDevice>,
         deviceApps: Map<String, Set<String>>?,
         onProgress: (Progress) -> Unit,
-        onFailure: (FailureNotice) -> Unit,
+        onFailure: (FailureNotice) -> Unit
     ): List<SyncRecord> {
         AppLogger.i("Sync", "开始同步：${apps.size} 个应用 → ${devices.size} 台设备")
         val records = java.util.Collections.synchronizedList(mutableListOf<SyncRecord>())
@@ -86,8 +85,7 @@ class SyncEngine(
             statuses[app.packageName] = devices.associate { it.id to DeviceInstallStatus(it.id) }.toMutableMap()
         }
         val lock = Any()
-        fun snapshot(): Map<String, Map<String, DeviceInstallStatus>> =
-            synchronized(lock) { statuses.mapValues { it.value.toMap() } }
+        fun snapshot(): Map<String, Map<String, DeviceInstallStatus>> = synchronized(lock) { statuses.mapValues { it.value.toMap() } }
         fun setStatus(pkg: String, st: DeviceInstallStatus) {
             synchronized(lock) { statuses[pkg]?.set(st.deviceId, st) }
         }
@@ -107,8 +105,10 @@ class SyncEngine(
                 lastByteEmit = now
             }
             onProgress(
-                Progress(ai, apps.size, 0, devices.size, app.label, device.name, snapshot(),
-                    bytes = bytes, transferLabel = "${app.label} → ${device.name}")
+                Progress(
+                    ai, apps.size, 0, devices.size, app.label, device.name, snapshot(),
+                    bytes = bytes, transferLabel = "${app.label} → ${device.name}"
+                )
             )
         }
 
@@ -125,8 +125,12 @@ class SyncEngine(
             for (device in targets) {
                 val splitNames = app.apkPaths.map { it.substringAfterLast('/') }
                 val result = Preflight.check(
-                    app.packageName, app.versionCode, app.totalBytes, splitNames,
-                    localSigners[app.packageName], remotes[device.id],
+                    app.packageName,
+                    app.versionCode,
+                    app.totalBytes,
+                    splitNames,
+                    localSigners[app.packageName],
+                    remotes[device.id]
                 )
                 if (result.decision == Preflight.Decision.PROCEED) {
                     result.warnings.forEach { AppLogger.w("Preflight", "${app.label} → ${device.name}：$it") }
@@ -183,18 +187,31 @@ class SyncEngine(
                                             ConflictRegistry.put(app.packageName, device.id)
                                         }
                                         onFailure(
-                                            FailureNotice(app.label, app.packageName, device.id,
-                                                device.name, raw.orEmpty(), info)
+                                            FailureNotice(
+                                                app.label,
+                                                app.packageName,
+                                                device.id,
+                                                device.name,
+                                                raw.orEmpty(),
+                                                info
+                                            )
                                         )
                                     }
                                 }
-                                setStatus(app.packageName, DeviceInstallStatus(
-                                    device.id,
-                                    if (ok) InstallState.SUCCESS else InstallState.FAILED, msg,
-                                ))
+                                setStatus(
+                                    app.packageName,
+                                    DeviceInstallStatus(
+                                        device.id,
+                                        if (ok) InstallState.SUCCESS else InstallState.FAILED,
+                                        msg
+                                    )
+                                )
                                 records.add(record(app, device, ok, msg))
-                                if (ok) AppLogger.i("Install", "${app.label} → ${device.name}: 成功")
-                                else AppLogger.w("Install", "${app.label} → ${device.name}: $msg")
+                                if (ok) {
+                                    AppLogger.i("Install", "${app.label} → ${device.name}: 成功")
+                                } else {
+                                    AppLogger.w("Install", "${app.label} → ${device.name}: $msg")
+                                }
                                 onProgress(Progress(ai, apps.size, 0, devices.size, app.label, device.name, snapshot()))
                             }
                         }
@@ -212,8 +229,9 @@ class SyncEngine(
 
     /** 连接类错误重试一次；停止后不重试 */
     private suspend fun installWithRetry(
-        device: TargetDevice, files: List<java.io.File>,
-        onBytes: (ByteProgress) -> Unit,
+        device: TargetDevice,
+        files: List<java.io.File>,
+        onBytes: (ByteProgress) -> Unit
     ): Boolean {
         var last: Exception? = null
         repeat(2) { attempt ->
@@ -223,7 +241,8 @@ class SyncEngine(
             } catch (e: IOException) {
                 last = e
                 val kind = InstallFailures.classify(e.message).kind
-                if (attempt == 0 && !stopRequested &&
+                if (attempt == 0 &&
+                    !stopRequested &&
                     (kind == InstallFailures.Kind.CONNECTION || kind == InstallFailures.Kind.OTHER)
                 ) {
                     Thread.sleep(600)
@@ -245,6 +264,6 @@ class SyncEngine(
         versionName = app.versionName,
         versionCode = app.versionCode,
         success = ok,
-        message = msg,
+        message = msg
     )
 }

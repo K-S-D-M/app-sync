@@ -20,10 +20,9 @@ object AppLogger {
         val time: Long,
         val level: Level,
         val tag: String,
-        val message: String,
+        val message: String
     ) {
-        fun format(fmt: SimpleDateFormat): String =
-            "[${fmt.format(Date(time))}] ${level.name}/$tag $message"
+        fun format(fmt: SimpleDateFormat): String = "[${fmt.format(Date(time))}] ${level.name}/$tag $message"
     }
 
     const val MAX_ENTRIES = 500

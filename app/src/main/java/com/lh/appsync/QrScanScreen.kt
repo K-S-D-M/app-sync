@@ -1,8 +1,8 @@
 package com.lh.appsync
 
 import android.Manifest
-import androidx.activity.compose.BackHandler
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -59,7 +59,7 @@ fun QrScanScreen(onScanned: (String) -> Unit, onBack: () -> Unit) {
         }
         Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)).padding(12.dp).align(Alignment.TopCenter),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.common_back), tint = MaterialTheme.colorScheme.onSurface) }
             Text(stringResource(R.string.devices_qr_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -100,7 +100,13 @@ private fun CameraPreview(onScanned: (String) -> Unit) {
                             val reader = MultiFormatReader().apply {
                                 setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
                             }
-                            val text = try { reader.decode(bin)?.text } catch (e: NotFoundException) { null } catch (e: Exception) { null }
+                            val text = try {
+                                reader.decode(bin)?.text
+                            } catch (e: NotFoundException) {
+                                null
+                            } catch (e: Exception) {
+                                null
+                            }
                             if (!text.isNullOrBlank()) {
                                 handled = true
                                 onScanned(text)
@@ -114,6 +120,6 @@ private fun CameraPreview(onScanned: (String) -> Unit) {
             }, ContextCompat.getMainExecutor(c))
             pv
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize()
     )
 }

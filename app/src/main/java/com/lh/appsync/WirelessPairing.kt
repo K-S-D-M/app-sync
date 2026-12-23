@@ -2,18 +2,13 @@ package com.lh.appsync
 
 import android.content.Context
 import android.util.Base64
-import android.util.Log
-import org.conscrypt.Conscrypt
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.security.KeyFactory
-import java.security.KeyStore
-import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
@@ -29,6 +24,7 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509KeyManager
 import javax.net.ssl.X509TrustManager
+import org.conscrypt.Conscrypt
 
 /**
  * Android 11+ 的“无线调试配对”（adb pair）。
@@ -85,8 +81,11 @@ object WirelessPairing {
             val myMsg = spake.generateMsg(pwd)
             writeFrame(out, TYPE_SPAKE2_MSG, myMsg)
             val theirMsg = readFrame(input) ?: return closeWith(sock, false, L10n.get(R.string.devices_pair_timeout_no_peer_message))
-            val keyMaterial = try { spake.processMsg(theirMsg, 64) }
-                catch (t: Throwable) { return closeWith(sock, false, L10n.get(R.string.devices_pair_spake2_failed, short(t))) }
+            val keyMaterial = try {
+                spake.processMsg(theirMsg, 64)
+            } catch (t: Throwable) {
+                return closeWith(sock, false, L10n.get(R.string.devices_pair_spake2_failed, short(t)))
+            }
 
             // 4) AES-128-GCM
             val aesKey = hkdfSha256(keyMaterial, "adb pairing_auth aes-128-gcm key".toByteArray(StandardCharsets.US_ASCII), 16)
@@ -99,12 +98,15 @@ object WirelessPairing {
             writeFrame(out, TYPE_PEER_INFO, box.encrypt(peerInfo))
 
             val theirEnc = readFrame(input) ?: return closeWith(sock, false, L10n.get(R.string.devices_pair_timeout_no_peer_confirmation))
-            val theirInfo = try { box.decrypt(theirEnc) } catch (t: Throwable) {
+            val theirInfo = try {
+                box.decrypt(theirEnc)
+            } catch (t: Throwable) {
                 return closeWith(sock, false, L10n.get(R.string.devices_pair_code_wrong_or_expired))
             }
             closeWith(sock, true, "ok")
-            if (theirInfo == null || theirInfo.isEmpty() || theirInfo[0] != TYPE_ADB_DEVICE_GUID)
+            if (theirInfo == null || theirInfo.isEmpty() || theirInfo[0] != TYPE_ADB_DEVICE_GUID) {
                 return Result(false, L10n.get(R.string.devices_pair_unexpected_response))
+            }
             Result(true, L10n.get(R.string.devices_pair_success))
         } catch (t: Throwable) {
             Result(false, L10n.get(R.string.sync_pairing_failed, short(t)))
@@ -127,10 +129,9 @@ object WirelessPairing {
         return KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(der))
     }
 
-    private fun parseCert(pem: String): X509Certificate =
-        CertificateFactory.getInstance("X.509").generateCertificate(
-            ByteArrayInputStream(pem.toByteArray(StandardCharsets.UTF_8))
-        ) as X509Certificate
+    private fun parseCert(pem: String): X509Certificate = CertificateFactory.getInstance("X.509").generateCertificate(
+        ByteArrayInputStream(pem.toByteArray(StandardCharsets.UTF_8))
+    ) as X509Certificate
 
     private fun buildKeyManager(key: PrivateKey, cert: X509Certificate): X509KeyManager {
         val chain = arrayOf(cert)
@@ -154,10 +155,16 @@ object WirelessPairing {
     private fun writeFrame(out: OutputStream, type: Byte, payload: ByteArray) {
         val len = payload.size
         val hdr = byteArrayOf(
-            1, type,
-            (len ushr 24).toByte(), (len ushr 16).toByte(), (len ushr 8).toByte(), len.toByte()
+            1,
+            type,
+            (len ushr 24).toByte(),
+            (len ushr 16).toByte(),
+            (len ushr 8).toByte(),
+            len.toByte()
         )
-        out.write(hdr); out.write(payload); out.flush()
+        out.write(hdr)
+        out.write(payload)
+        out.flush()
     }
 
     private fun readFrame(input: DataInputStream): ByteArray? {

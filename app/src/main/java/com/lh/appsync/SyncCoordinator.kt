@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object SyncCoordinator {
     private val running = AtomicBoolean(false)
+
     @Volatile private var stopRequested = false
     private val activeConnections = ConcurrentHashMap.newKeySet<Closeable>()
 
@@ -35,7 +36,9 @@ object SyncCoordinator {
         activeConnections.forEach { runCatching { it.close() } }
     }
 
-    fun clearStop() { stopRequested = false }
+    fun clearStop() {
+        stopRequested = false
+    }
 
     /** 登记当前 ADB 连接，停止时会被关闭；用完必须 unregister。 */
     fun register(conn: Closeable) {

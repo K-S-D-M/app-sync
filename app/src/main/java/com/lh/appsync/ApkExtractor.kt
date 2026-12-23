@@ -23,7 +23,7 @@ object ApkExtractor {
         val dir: File?,
         val apkFiles: List<File>,
         val totalBytes: Long,
-        val copied: Boolean,
+        val copied: Boolean
     ) {
         /** 用完清理：只删自己拷的临时目录，直传源文件绝不能动 */
         fun cleanup() {
@@ -36,7 +36,8 @@ object ApkExtractor {
         val info = if (Build.VERSION.SDK_INT >= 33) {
             pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
         } else {
-            @Suppress("DEPRECATION") pm.getPackageInfo(packageName, 0)
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(packageName, 0)
         }
         val ai = info.applicationInfo ?: throw IllegalStateException("no applicationInfo for $packageName")
 
@@ -83,7 +84,8 @@ object ApkExtractor {
         val info = if (Build.VERSION.SDK_INT >= 33) {
             pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
         } else {
-            @Suppress("DEPRECATION") pm.getPackageInfo(packageName, flags)
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(packageName, flags)
         }
         val sig = info.signingInfo?.apkContentsSigners?.firstOrNull() ?: return null
         java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())

@@ -12,6 +12,10 @@ object InstallResultBus {
     private val _event = MutableStateFlow<Event?>(null)
     val event: StateFlow<Event?> = _event.asStateFlow()
 
-    fun emit(e: Event) { _event.value = e }
-    fun consume() { _event.value = null }
+    fun emit(e: Event) {
+        _event.value = e
+    }
+    fun consume() {
+        _event.value = null
+    }
 }

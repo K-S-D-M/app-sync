@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ktlint)
 }
 
 // 只有当本次构建命令里包含 Release 任务时才强制要求签名环境变量；
@@ -64,7 +65,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging {
         resources {
             excludes += setOf(
@@ -74,7 +78,7 @@ android {
                 "META-INF/LICENSE",
                 "META-INF/NOTICE.md",
                 "META-INF/NOTICE",
-                "META-INF/DEPENDENCIES",
+                "META-INF/DEPENDENCIES"
             )
         }
     }
@@ -109,4 +113,15 @@ dependencies {
 
     // 单元测试（纯 JVM：差异对比 / 失败归类 / 配对码解析 / SPAKE2 / 证书生成）
     testImplementation(libs.junit)
+}
+
+ktlint {
+    android.set(true)
+    ignoreFailures.set(false)
+    reporters {
+        reporter(org.jlleitschuh.gradle.ktlint.reporter.ReporterType.PLAIN)
+    }
+    filter {
+        exclude { it.file.path.contains("/build/") }
+    }
 }

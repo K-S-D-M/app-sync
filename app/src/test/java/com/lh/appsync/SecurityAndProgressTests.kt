@@ -1,13 +1,13 @@
 package com.lh.appsync
 
+import java.io.ByteArrayInputStream
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.File
 
 /** P0 鉴权/请求解析、更新校验、字节进度、预检、网段等纯逻辑测试 */
 class SecurityAndProgressTests {
@@ -89,7 +89,7 @@ class SecurityAndProgressTests {
             f.writeText("abc")
             assertEquals(
                 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-                AppUpdate.sha256Hex(f),
+                AppUpdate.sha256Hex(f)
             )
         } finally {
             f.delete()
@@ -123,32 +123,32 @@ class SecurityAndProgressTests {
             packages = mapOf("com.a" to 10L, "com.b" to 5L),
             abiList = listOf("arm64-v8a"),
             densityDpi = 480,
-            freeBytes = 10L * 1024 * 1024,
+            freeBytes = 10L * 1024 * 1024
         )
         assertEquals(
             Preflight.Decision.SKIP_UP_TO_DATE,
-            Preflight.check("com.a", 10, 1000, listOf("base.apk"), null, remote).decision,
+            Preflight.check("com.a", 10, 1000, listOf("base.apk"), null, remote).decision
         )
         assertEquals(
             Preflight.Decision.SKIP_UP_TO_DATE,
-            Preflight.check("com.a", 9, 1000, listOf("base.apk"), null, remote).decision,
+            Preflight.check("com.a", 9, 1000, listOf("base.apk"), null, remote).decision
         )
         assertEquals(
             Preflight.Decision.PROCEED,
-            Preflight.check("com.b", 6, 1000, listOf("base.apk", "split_config.arm64_v8a.apk"), null, remote).decision,
+            Preflight.check("com.b", 6, 1000, listOf("base.apk", "split_config.arm64_v8a.apk"), null, remote).decision
         )
         assertEquals(
             Preflight.Decision.SKIP_ABI,
-            Preflight.check("com.b", 6, 1000, listOf("base.apk", "split_config.x86_64.apk"), null, remote).decision,
+            Preflight.check("com.b", 6, 1000, listOf("base.apk", "split_config.x86_64.apk"), null, remote).decision
         )
         assertEquals(
             Preflight.Decision.SKIP_SPACE,
-            Preflight.check("com.b", 6, 100L * 1024 * 1024, listOf("base.apk"), null, remote).decision,
+            Preflight.check("com.b", 6, 100L * 1024 * 1024, listOf("base.apk"), null, remote).decision
         )
         // 查不到信息不阻断
         assertEquals(
             Preflight.Decision.PROCEED,
-            Preflight.check("com.c", 1, 1000, listOf("base.apk"), null, null).decision,
+            Preflight.check("com.c", 1, 1000, listOf("base.apk"), null, null).decision
         )
     }
 

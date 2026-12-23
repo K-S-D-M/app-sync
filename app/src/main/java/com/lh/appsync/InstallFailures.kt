@@ -5,13 +5,13 @@ object InstallFailures {
 
     enum class Kind {
         SIGNATURE_MISMATCH, // 签名不同，无法覆盖安装
-        VERSION_DOWNGRADE,  // 版本比对方低，被拒
+        VERSION_DOWNGRADE, // 版本比对方低，被拒
         INSUFFICIENT_STORAGE,
         NO_MATCHING_ABIS,
-        PACKAGE_CONFLICT,   // 与已有包冲突（如不同包名同 sharedUserId）
+        PACKAGE_CONFLICT, // 与已有包冲突（如不同包名同 sharedUserId）
         UPDATE_INCOMPATIBLE_OTHER,
-        CONNECTION,         // 连接/管道断开，可重试
-        OTHER,
+        CONNECTION, // 连接/管道断开，可重试
+        OTHER
     }
 
     data class Info(val kind: Kind, val title: String, val detail: String)
@@ -23,44 +23,47 @@ object InstallFailures {
                 Info(
                     Kind.SIGNATURE_MISMATCH,
                     L10n.get(R.string.error_signature_mismatch_title),
-                    L10n.get(R.string.error_signature_mismatch_detail),
+                    L10n.get(R.string.error_signature_mismatch_detail)
                 )
             m.contains("INSTALL_FAILED_VERSION_DOWNGRADE", true) ->
                 Info(
                     Kind.VERSION_DOWNGRADE,
                     L10n.get(R.string.error_version_downgrade_title),
-                    L10n.get(R.string.error_version_downgrade_detail),
+                    L10n.get(R.string.error_version_downgrade_detail)
                 )
             m.contains("INSUFFICIENT_STORAGE", true) || m.contains("ENOSPC", true) ->
                 Info(
                     Kind.INSUFFICIENT_STORAGE,
                     L10n.get(R.string.error_insufficient_storage_title),
-                    L10n.get(R.string.error_insufficient_storage_detail),
+                    L10n.get(R.string.error_insufficient_storage_detail)
                 )
             m.contains("NO_MATCHING_ABIS", true) ->
                 Info(
                     Kind.NO_MATCHING_ABIS,
                     L10n.get(R.string.error_no_matching_abis_title),
-                    L10n.get(R.string.error_no_matching_abis_detail),
+                    L10n.get(R.string.error_no_matching_abis_detail)
                 )
             m.contains("INSTALL_FAILED_CONFLICTING_PROVIDER", true) || m.contains("SHARED_USER_INCOMPATIBLE", true) ->
                 Info(
                     Kind.PACKAGE_CONFLICT,
                     L10n.get(R.string.error_package_conflict_title),
-                    L10n.get(R.string.error_package_conflict_detail),
+                    L10n.get(R.string.error_package_conflict_detail)
                 )
             m.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", true) ->
                 Info(
                     Kind.UPDATE_INCOMPATIBLE_OTHER,
                     L10n.get(R.string.error_update_incompatible_title),
-                    L10n.get(R.string.error_update_incompatible_detail),
+                    L10n.get(R.string.error_update_incompatible_detail)
                 )
-            m.contains("Broken pipe", true) || m.contains("Connection reset", true) ||
-                m.contains("timeout", true) || m.contains("EOFException", true) || m.contains("closed", true) ->
+            m.contains("Broken pipe", true) ||
+                m.contains("Connection reset", true) ||
+                m.contains("timeout", true) ||
+                m.contains("EOFException", true) ||
+                m.contains("closed", true) ->
                 Info(
                     Kind.CONNECTION,
                     L10n.get(R.string.error_connection_title),
-                    L10n.get(R.string.error_connection_detail),
+                    L10n.get(R.string.error_connection_detail)
                 )
             else ->
                 Info(Kind.OTHER, L10n.get(R.string.sync_install_failed), m.trim().ifBlank { L10n.get(R.string.error_unknown_reason) })

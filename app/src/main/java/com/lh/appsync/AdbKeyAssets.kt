@@ -100,7 +100,7 @@ object AdbKeyAssets {
         val m = Material(
             File(dir, "adbkey.pem").readText(),
             File(dir, "adbcert.pem").readText(),
-            File(dir, "adbkey.pub").readText(),
+            File(dir, "adbkey.pub").readText()
         )
         cached = m
         return m

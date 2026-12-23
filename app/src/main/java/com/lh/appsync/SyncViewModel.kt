@@ -3,18 +3,18 @@ package com.lh.appsync
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -182,15 +182,22 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         val ok = ev.status == android.content.pm.PackageInstaller.STATUS_SUCCESS
         val rawMsg = ev.message
         if (!ok) {
-            showFailureNotice(SyncEngine.FailureNotice(
-                appLabel = ev.packageName, packageName = ev.packageName, deviceId = dev.id,
-                deviceName = dev.name, rawMessage = rawMsg,
-                info = InstallFailures.classify(rawMsg).let {
-                    if (it.kind == InstallFailures.Kind.OTHER)
-                        InstallFailures.Info(InstallFailures.Kind.OTHER, L10n.get(R.string.sync_pull_install_failed_title), rawMsg.ifBlank { L10n.get(R.string.sync_installer_returned_failure) })
-                    else it
-                },
-            ))
+            showFailureNotice(
+                SyncEngine.FailureNotice(
+                    appLabel = ev.packageName,
+                    packageName = ev.packageName,
+                    deviceId = dev.id,
+                    deviceName = dev.name,
+                    rawMessage = rawMsg,
+                    info = InstallFailures.classify(rawMsg).let {
+                        if (it.kind == InstallFailures.Kind.OTHER) {
+                            InstallFailures.Info(InstallFailures.Kind.OTHER, L10n.get(R.string.sync_pull_install_failed_title), rawMsg.ifBlank { L10n.get(R.string.sync_installer_returned_failure) })
+                        } else {
+                            it
+                        }
+                    }
+                )
+            )
             SystemNotifier.notifyFailure(getApplication(), L10n.get(R.string.sync_pull_install_failed_title), ev.packageName, rawMsg)
         }
         viewModelScope.launch {
@@ -207,7 +214,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 deviceId = dev.id, deviceName = dev.name,
                 packageName = ev.packageName, appLabel = label,
                 versionName = local?.versionName ?: "", versionCode = local?.versionCode ?: 0L,
-                success = ok, message = msg,
+                success = ok, message = msg
             )
             store.appendHistory(listOf(rec))
             _history.value = store.loadHistory()
@@ -253,7 +260,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _selected.value = _selected.value + list.map { it.packageName }
     }
 
-    fun clearSelection() { _selected.value = emptySet() }
+    fun clearSelection() {
+        _selected.value = emptySet()
+    }
 
     fun addDevice(name: String, host: String, port: Int) {
         viewModelScope.launch {
@@ -266,7 +275,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun addDeviceFromFound(f: LanScanner.FoundDevice) {
         viewModelScope.launch {
             val dup = _devices.value.any { it.host == f.ip && it.port == f.port }
-            if (dup) { _toast.value = L10n.get(R.string.sync_device_already_in_list, f.ip); return@launch }
+            if (dup) {
+                _toast.value = L10n.get(R.string.sync_device_already_in_list, f.ip)
+                return@launch
+            }
             // 名称优先级：已验证读到的销售名/型号 > 热点网关 > 默认 IP 名
             val label = f.deviceName.ifBlank { if (f.isGateway) L10n.get(R.string.sync_hotspot_host_name, f.ip) else L10n.get(R.string.sync_device_name, f.ip) }
             val d = TargetDevice(
@@ -278,7 +290,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 marketName = f.marketName,
                 androidVersion = f.androidVersion,
                 lastSeen = if (f.adbOk == true) System.currentTimeMillis() else 0L,
-                lastConnected = if (f.adbOk == true) System.currentTimeMillis() else 0L,
+                lastConnected = if (f.adbOk == true) System.currentTimeMillis() else 0L
             )
             _devices.value = _devices.value + d
             store.saveDevices(_devices.value)
@@ -303,7 +315,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     id = UUID.randomUUID().toString(),
                     name = label, host = f.ip, port = f.port,
                     model = f.model, marketName = f.marketName, androidVersion = f.androidVersion,
-                    lastSeen = now, lastConnected = now,
+                    lastSeen = now, lastConnected = now
                 )
             }
             _devices.value = _devices.value + added
@@ -316,7 +328,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun addGatewayDevice(gateway: String, port: Int = 5555) {
         viewModelScope.launch {
             val dup = _devices.value.any { it.host == gateway && it.port == port }
-            if (dup) { _toast.value = L10n.get(R.string.sync_device_already_in_list, gateway); return@launch }
+            if (dup) {
+                _toast.value = L10n.get(R.string.sync_device_already_in_list, gateway)
+                return@launch
+            }
             val d = TargetDevice(id = UUID.randomUUID().toString(), name = L10n.get(R.string.sync_hotspot_host_name, gateway), host = gateway, port = port)
             _devices.value = _devices.value + d
             store.saveDevices(_devices.value)
@@ -361,16 +376,25 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 val market = info.marketName.trim()
                 _devices.value = _devices.value.map {
                     if (it.id == id) {
-                        val autoName = it.name.isBlank() || it.name == "设备 ${it.host}" || it.name == L10n.get(R.string.sync_device_name, it.host) ||
-                            it.name == it.model || it.name.startsWith("${it.model} (") || it.name == it.marketName
+                        val autoName = it.name.isBlank() ||
+                            it.name == "设备 ${it.host}" ||
+                            it.name == L10n.get(R.string.sync_device_name, it.host) ||
+                            it.name == it.model ||
+                            it.name.startsWith("${it.model} (") ||
+                            it.name == it.marketName
                         it.copy(
                             name = if (market.isNotBlank() && autoName) market else it.name,
-                            model = info.model, marketName = market,
-                            androidVersion = info.androidVersion, lastSeen = now, lastConnected = now,
+                            model = info.model,
+                            marketName = market,
+                            androidVersion = info.androidVersion,
+                            lastSeen = now,
+                            lastConnected = now,
                             androidId = info.androidId.ifBlank { it.androidId },
-                            serial = info.serial.ifBlank { it.serial },
+                            serial = info.serial.ifBlank { it.serial }
                         )
-                    } else it
+                    } else {
+                        it
+                    }
                 }
                 store.saveDevices(_devices.value)
                 AppLogger.i("Connect", "测试连接成功：${d.name} ${d.host}:${d.port} → ${market.ifBlank { info.model }} (Android ${info.androidVersion})")
@@ -391,7 +415,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissGuide() { _guide.value = null }
+    fun dismissGuide() {
+        _guide.value = null
+    }
 
     // ---- 对比 ----
     fun openCompare(device: TargetDevice) {
@@ -409,10 +435,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 // 对比列表图标：本机同包名应用优先用本机图标（含系统应用），本机没有保持默认
                 _compareItems.value = withContext(Dispatchers.IO) {
                     DeviceCompare.compare(local, remote).map { item ->
-                        if (item.icon != null) item
-                        else scanner.localLabelAndIcon(item.packageName)?.let { (label, icon) ->
-                            item.copy(label = if (item.label == item.packageName) label else item.label, icon = icon)
-                        } ?: item
+                        if (item.icon != null) {
+                            item
+                        } else {
+                            scanner.localLabelAndIcon(item.packageName)?.let { (label, icon) ->
+                                item.copy(label = if (item.label == item.packageName) label else item.label, icon = icon)
+                            } ?: item
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -424,7 +453,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun closeCompare() { _compareDevice.value = null }
+    fun closeCompare() {
+        _compareDevice.value = null
+    }
 
     fun toggleCompare(pkg: String) {
         _compareSelected.value = if (pkg in _compareSelected.value) _compareSelected.value - pkg else _compareSelected.value + pkg
@@ -451,21 +482,32 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             .map { it.packageName }
     }
 
-    fun clearCompareSelection() { _compareSelected.value = emptySet() }
+    fun clearCompareSelection() {
+        _compareSelected.value = emptySet()
+    }
 
     /** 从对比页执行：本机新的推过去，对方新的拉回来 */
     fun syncFromCompare() {
         val device = _compareDevice.value ?: return
         val pkgs = _compareSelected.value
-        if (pkgs.isEmpty()) { _toast.value = L10n.get(R.string.sync_select_items_first); return }
-        if (_busy.value) { _toast.value = L10n.get(R.string.sync_sync_in_progress_wait); return }
+        if (pkgs.isEmpty()) {
+            _toast.value = L10n.get(R.string.sync_select_items_first)
+            return
+        }
+        if (_busy.value) {
+            _toast.value = L10n.get(R.string.sync_sync_in_progress_wait)
+            return
+        }
 
         val items = _compareItems.value
         val pushPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL) } }
         val pullPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) } }
         val localMap = compareLocalApps.ifEmpty { _apps.value.associateBy { it.packageName } }
         val targets = pushPkgs.mapNotNull { localMap[it] }
-        if (targets.isEmpty() && pullPkgs.isEmpty()) { _toast.value = L10n.get(R.string.sync_selected_items_not_syncable); return }
+        if (targets.isEmpty() && pullPkgs.isEmpty()) {
+            _toast.value = L10n.get(R.string.sync_selected_items_not_syncable)
+            return
+        }
 
         val app = getApplication<Application>()
         syncJob = viewModelScope.launch {
@@ -485,7 +527,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     store.appendHistory(records)
                     _history.value = store.loadHistory()
-            _pendingExcluded.value = store.loadExcluded()
+                    _pendingExcluded.value = store.loadExcluded()
                     val ok = records.count { it.success }
                     _toast.value = when {
                         engine.isStopRequested() -> L10n.get(R.string.sync_stopped_completed, ok, records.size)
@@ -543,10 +585,16 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { dir.deleteRecursively() }
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
-                showFailureNotice(SyncEngine.FailureNotice(
-                    appLabel = pkg, packageName = pkg, deviceId = device.id, deviceName = device.name,
-                    rawMessage = msg, info = InstallFailures.Info(InstallFailures.Kind.CONNECTION, L10n.get(R.string.sync_pull_failed_title), msg.take(160)),
-                ))
+                showFailureNotice(
+                    SyncEngine.FailureNotice(
+                        appLabel = pkg,
+                        packageName = pkg,
+                        deviceId = device.id,
+                        deviceName = device.name,
+                        rawMessage = msg,
+                        info = InstallFailures.Info(InstallFailures.Kind.CONNECTION, L10n.get(R.string.sync_pull_failed_title), msg.take(160))
+                    )
+                )
                 SystemNotifier.notifyFailure(ctx, L10n.get(R.string.sync_pull_failed_title), "$pkg ← ${device.name}", msg.take(160))
             }
         }
@@ -560,7 +608,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _scanPorts = MutableStateFlow("5555")
     val scanPorts: StateFlow<String> = _scanPorts.asStateFlow()
 
-    fun setScanPorts(text: String) { _scanPorts.value = text }
+    fun setScanPorts(text: String) {
+        _scanPorts.value = text
+    }
 
     /** 解析端口输入（与 Agent 共用 PortParser） */
     fun parsePorts(text: String): List<Int> = PortParser.parse(text)
@@ -572,7 +622,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissVpnNotice() { _vpnNotice.value = null }
+    fun dismissVpnNotice() {
+        _vpnNotice.value = null
+    }
 
     /**
      * 扫描局域网设备。
@@ -638,8 +690,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     val (f, result) = job.await()
                     val info = result.getOrNull()
                     val ok = info != null
-                    if (ok) AppLogger.i("Scan", "ADB 验证可用：$f.ip:$f.port → ${info?.marketName?.ifBlank { info.model } ?: ""}")
-                    else AppLogger.d("Scan", "ADB 验证不可用：$f.ip:$f.port（${result.exceptionOrNull()?.javaClass?.simpleName ?: "未知"}）")
+                    if (ok) {
+                        AppLogger.i("Scan", "ADB 验证可用：$f.ip:$f.port → ${info?.marketName?.ifBlank { info.model } ?: ""}")
+                    } else {
+                        AppLogger.d("Scan", "ADB 验证不可用：$f.ip:$f.port（${result.exceptionOrNull()?.javaClass?.simpleName ?: "未知"}）")
+                    }
                     _found.value = _found.value.map {
                         if (it.ip == f.ip && it.port == f.port) {
                             it.copy(
@@ -649,9 +704,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                                     .ifBlank { if (it.isGateway) L10n.get(R.string.sync_hotspot_host_name, it.ip) else "" },
                                 model = info?.model?.trim().orEmpty(),
                                 marketName = info?.marketName?.trim().orEmpty(),
-                                androidVersion = info?.androidVersion?.trim().orEmpty(),
+                                androidVersion = info?.androidVersion?.trim().orEmpty()
                             )
-                        } else it
+                        } else {
+                            it
+                        }
                     }
                 }
             } finally {
@@ -664,9 +721,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _selectedDeviceIds.value = if (id in _selectedDeviceIds.value) _selectedDeviceIds.value - id else _selectedDeviceIds.value + id
     }
 
-    fun selectAllDevices(ids: List<String>) { _selectedDeviceIds.value = _selectedDeviceIds.value + ids }
+    fun selectAllDevices(ids: List<String>) {
+        _selectedDeviceIds.value = _selectedDeviceIds.value + ids
+    }
 
-    fun clearDeviceSelection() { _selectedDeviceIds.value = emptySet() }
+    fun clearDeviceSelection() {
+        _selectedDeviceIds.value = emptySet()
+    }
 
     /** 当前要推送的设备：如果勾了“发送到”就只推这些，否则所有已启用设备 */
     fun targetDevices(): List<TargetDevice> {
@@ -686,9 +747,18 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun startSync() {
         val targets = _apps.value.filter { it.packageName in _selected.value }
         val devices = targetDevices()
-        if (targets.isEmpty()) { _toast.value = L10n.get(R.string.sync_select_apps_first); return }
-        if (devices.isEmpty()) { _toast.value = if (_devices.value.isEmpty()) L10n.get(R.string.sync_add_target_device_first) else L10n.get(R.string.sync_no_target_device_selected); return }
-        if (_busy.value) { _toast.value = L10n.get(R.string.sync_sync_in_progress_wait); return }
+        if (targets.isEmpty()) {
+            _toast.value = L10n.get(R.string.sync_select_apps_first)
+            return
+        }
+        if (devices.isEmpty()) {
+            _toast.value = if (_devices.value.isEmpty()) L10n.get(R.string.sync_add_target_device_first) else L10n.get(R.string.sync_no_target_device_selected)
+            return
+        }
+        if (_busy.value) {
+            _toast.value = L10n.get(R.string.sync_sync_in_progress_wait)
+            return
+        }
 
         val app = getApplication<Application>()
         syncJob = viewModelScope.launch {
@@ -707,12 +777,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 store.appendHistory(records)
                 _history.value = store.loadHistory()
-            _pendingExcluded.value = store.loadExcluded()
+                _pendingExcluded.value = store.loadExcluded()
                 val ok = records.count { it.success }
-                _toast.value = if (engine.isStopRequested())
+                _toast.value = if (engine.isStopRequested()) {
                     L10n.get(R.string.sync_sync_stopped_completed_items, records.size, ok)
-                else
+                } else {
                     L10n.get(R.string.sync_sync_complete, ok, records.size)
+                }
             } catch (e: CancellationException) {
                 _toast.value = L10n.get(R.string.sync_sync_stopped_unfinished)
                 throw e
@@ -745,7 +816,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun resolveConflictAndInstall(f: SyncEngine.FailureNotice) {
         val device = _devices.value.firstOrNull { it.id == f.deviceId } ?: run {
             dismissFailureNotice()
-            _toast.value = L10n.get(R.string.sync_device_no_longer_exists); return
+            _toast.value = L10n.get(R.string.sync_device_no_longer_exists)
+            return
         }
         viewModelScope.launch {
             _busy.value = true
@@ -785,7 +857,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 AppLogger.log(
                     if (ok) AppLogger.Level.I else AppLogger.Level.W,
                     "Conflict",
-                    "重装 ${app.label} → ${device.name}：" + if (ok) "成功" else "失败",
+                    "重装 ${app.label} → ${device.name}：" + if (ok) "成功" else "失败"
                 )
                 val msg = if (ok) L10n.get(R.string.sync_reinstall_success_history, app.label) else L10n.get(R.string.sync_reinstall_failed_history, app.label)
                 val rec = SyncRecord(
@@ -794,11 +866,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     deviceId = device.id, deviceName = device.name,
                     packageName = app.packageName, appLabel = app.label,
                     versionName = app.versionName, versionCode = app.versionCode,
-                    success = ok, message = msg,
+                    success = ok, message = msg
                 )
                 store.appendHistory(listOf(rec))
                 _history.value = store.loadHistory()
-            _pendingExcluded.value = store.loadExcluded()
+                _pendingExcluded.value = store.loadExcluded()
                 ConflictRegistry.remove(f.packageName, f.deviceId)
                 _toast.value = msg
                 if (ok) {
@@ -819,7 +891,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _qrScanning.value = true
         _pairMessage.value = null
     }
-    fun stopQrScan() { _qrScanning.value = false }
+    fun stopQrScan() {
+        _qrScanning.value = false
+    }
 
     /** 扫码得到 QR 文本，开始：解析 -> 找 mDNS 配对端口 -> SPAKE2 配对 -> 找连接端口 -> 添加设备 */
     fun onQrScanned(raw: String) {
@@ -918,8 +992,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _failureNotice.value = null
     }
 
-    fun dismissPairMessage() { _pairMessage.value = null }
-
+    fun dismissPairMessage() {
+        _pairMessage.value = null
+    }
 
     // ---- 待同步收件箱 ----
 
@@ -930,7 +1005,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _pendingChecking.value = true
             try {
                 val devices = _devices.value.filter { it.enabled }
-                if (devices.isEmpty()) { _pending.value = emptyList(); return@launch }
+                if (devices.isEmpty()) {
+                    _pending.value = emptyList()
+                    return@launch
+                }
                 val local = withContext(Dispatchers.IO) { scanner.scan(AppFilter.THIRD_PARTY) }
                 val excluded = _pendingExcluded.value
                 val remotes = withContext(Dispatchers.IO) {
@@ -948,8 +1026,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 }.sortedBy { it.app.label.lowercase() }
                 _pending.value = items
                 val failed = remotes.count { it.second == null }
-                AppLogger.i("Pending", "待同步检查：${items.size} 个应用待同步" +
-                    if (failed > 0) "（$failed 台设备连不上，未计入）" else "")
+                AppLogger.i(
+                    "Pending",
+                    "待同步检查：${items.size} 个应用待同步" +
+                        if (failed > 0) "（$failed 台设备连不上，未计入）" else ""
+                )
                 if (failed > 0) _toast.value = L10n.get(R.string.pending_with_unreachable, items.size, failed)
             } catch (e: Exception) {
                 _toast.value = L10n.get(R.string.pending_check_failed, e.message ?: e.javaClass.simpleName)
@@ -981,8 +1062,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     /** 一键只推待同步里更新的（每台设备只推它缺的/旧的） */
     fun syncPending() {
         val items = _pending.value
-        if (items.isEmpty()) { _toast.value = L10n.get(R.string.sync_no_pending_items); return }
-        if (_busy.value) { _toast.value = L10n.get(R.string.sync_sync_in_progress_wait); return }
+        if (items.isEmpty()) {
+            _toast.value = L10n.get(R.string.sync_no_pending_items)
+            return
+        }
+        if (_busy.value) {
+            _toast.value = L10n.get(R.string.sync_sync_in_progress_wait)
+            return
+        }
         val apps = items.map { it.app }
         val devices = items.flatMap { it.targets.map { t -> t.device } }.distinctBy { it.id }
         val deviceApps = devices.associate { d ->
@@ -1007,9 +1094,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 store.appendHistory(records)
                 _history.value = store.loadHistory()
                 val ok = records.count { it.success }
-                _toast.value = if (engine.isStopRequested())
+                _toast.value = if (engine.isStopRequested()) {
                     L10n.get(R.string.sync_stopped_completed_items, records.size, ok)
-                else L10n.get(R.string.pending_sync_complete, ok, records.size)
+                } else {
+                    L10n.get(R.string.pending_sync_complete, ok, records.size)
+                }
                 refreshPending()
             } catch (e: CancellationException) {
                 _toast.value = L10n.get(R.string.sync_sync_stopped)
@@ -1052,10 +1141,12 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                             androidVersion = info.androidVersion,
                             lastSeen = now, lastConnected = now,
                             androidId = info.androidId.ifBlank { it.androidId },
-                            serial = info.serial.ifBlank { it.serial },
+                            serial = info.serial.ifBlank { it.serial }
                         )
                         updated!!
-                    } else it
+                    } else {
+                        it
+                    }
                 }
                 store.saveDevices(_devices.value)
                 AppLogger.i("Connect", "自动找回 ${d.name}：${d.host}:${d.port} → ${svc.host}:${svc.port}")
@@ -1065,6 +1156,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
-    fun consumeToast() { _toast.value = null }
-    fun toastValue(msg: String) { _toast.value = msg }
+    fun consumeToast() {
+        _toast.value = null
+    }
+    fun toastValue(msg: String) {
+        _toast.value = msg
+    }
 }

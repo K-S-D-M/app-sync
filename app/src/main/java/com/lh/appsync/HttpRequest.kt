@@ -30,7 +30,7 @@ object HttpRequest {
         val path: String,
         val query: Map<String, String>,
         val headers: Map<String, String>,
-        val body: String,
+        val body: String
     )
 
     /** 从输入流读一整条请求；格式错误抛 HttpError（带应返回的状态码）。 */
@@ -125,7 +125,7 @@ object HttpRequest {
         }
         return MessageDigest.isEqual(
             bearer.toByteArray(StandardCharsets.UTF_8),
-            expectedToken.toByteArray(StandardCharsets.UTF_8),
+            expectedToken.toByteArray(StandardCharsets.UTF_8)
         )
     }
 }
@@ -133,7 +133,7 @@ object HttpRequest {
 /** 鉴权失败限速：同一来源 IP 在窗口内失败过多则暂时拒绝（429）。 */
 class AuthRateLimiter(
     private val maxFailures: Int = 10,
-    private val windowMs: Long = 60_000,
+    private val windowMs: Long = 60_000
 ) {
     private val failures = ConcurrentHashMap<String, ArrayDeque<Long>>()
 

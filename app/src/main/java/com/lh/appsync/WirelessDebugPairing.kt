@@ -1,16 +1,5 @@
 package com.lh.appsync
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.DataInputStream
-import java.net.Socket
-import java.security.KeyStore
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
-
 /**
  * Android 11+ 的无线调试配对：
  *   1. 对方扫 QR（WIFI:T:ADB;S:<service>;P:<password>;;）后，
