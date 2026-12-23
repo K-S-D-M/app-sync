@@ -37,7 +37,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AppSync">
         <activity
-            android:name=".MainActivity"
+            android:name=".ui.MainActivity"
             android:exported="true"
             android:theme="@style/Theme.AppSync">
             <intent-filter>
@@ -59,19 +59,19 @@
 
         <!-- 同步/拉取期间的前台服务：保活 + 保持 WiFi 唤醒 + 进度通知 -->
         <service
-            android:name=".SyncService"
+            android:name=".sync.SyncService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <!-- Agent 外部接口后台服务：局域网 HTTP 服务，供外部 Agent 调用同步能力 -->
         <service
-            android:name=".AgentApiService"
+            android:name=".agent.AgentApiService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <!-- 本机安装器（反向拉取）结果回调 -->
         <receiver
-            android:name=".InstallResultReceiver"
+            android:name=".sync.InstallResultReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.lh.appsync.INSTALL_RESULT" />

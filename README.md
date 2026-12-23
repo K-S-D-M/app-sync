@@ -110,43 +110,43 @@
 
 ```
 app/src/main/java/com/lh/appsync/
-  MainActivity.kt       入口 + AppRoot 导航
-  AppsTab.kt            应用页（含待同步收件箱、字节进度卡片）
-  DevicesTab.kt         设备页（扫描/配对/管理）
-  SettingsTab.kt        历史 + 设置（含检查更新）
-  SyncViewModel.kt      状态与流程调度
-  SyncEngine.kt         同步编排（预检 -> 直传 -> 并发装 -> 记），停止中断传输保留已完成记录
-  SyncCoordinator.kt    全局同步锁/停止标记（UI 与 Agent 共用）
-  HttpRequest.kt        Agent HTTP 字节级请求解析与鉴权/限速
-  TransferProgress.kt   字节进度、预检判定、网段与端口解析（纯逻辑）
-  SyncService.kt        同步期间的前台服务（通知 + WakeLock + WiFi 锁）
-  LocalInstaller.kt     本机安装器（拉回后提交系统安装会话）
-  AppScanner2.kt        扫描本机已安装应用
-  ApkExtractor.kt       提取 APK（含 split）
-  AdbClient.kt          dadb 封装（含 split APK 安装的真实错误回传）
-  AdbKeyAssets.kt       ADB 密钥管理（运行时生成、旧密钥作废）
-  AdbCert.kt            自签 X.509 证书生成器（纯 JVM）
-  AdbMdns.kt            mDNS 发现无线调试配对/连接端口
-  WirelessPairing.kt    SPAKE2 + AES-GCM 配对协议
-  Spake2.java           Ed25519 群上的 SPAKE2 实现
-  WirelessDebugPairing.kt  配对二维码解析
-  LanScanner.kt         局域网按 prefixLength 端口扫描（识别虚拟网卡、取 WiFi 网关、尝试绕过 TUN）
-  NetCheck.kt           纯 JVM 判断：198.18.0.0/15 fake-ip 假地址识别
-  CompareScreen.kt      对比页（搜索过滤 + 一键勾选 + 已选项置顶）
-  QrScanScreen.kt       扫码页
-  HelpScreen.kt         使用引导
-  DeviceCompare.kt      版本差异计算
-  InstallFailures.kt    ADB/pm 报错 -> 中文原因
-  DeviceStore.kt        DataStore 持久化（设备/历史/主题）
-  AppLogger.kt          运行日志（内存环形缓冲 + 落盘，可导出/清空）
-  LogScreen.kt          运行日志查看页（级别筛选/清空/分享）
-  AgentApiConfig.kt     Agent 接口配置（开关/端口/Bearer token）
-  AgentHttpServer.kt    纯 JDK ServerSocket 的局域网 HTTP 服务
-  AgentApiService.kt    Agent 接口后台前台服务（保活）
-  AgentApiSection.kt    设置页 Agent 接口管理区
-  AppUpdate.kt          项目主页、检查更新（GitHub 直连 + 镜像回退）与应用内下载安装
-  Models.kt / Theme.kt / AppFilter.kt / ConflictRegistry.kt /
-  InstallResultBus.kt / InstallResultReceiver.kt / SystemNotifier.kt / App.kt
+  ui/MainActivity.kt       入口 + AppRoot 导航
+  ui/AppsTab.kt            应用页（含待同步收件箱、字节进度卡片）
+  ui/DevicesTab.kt         设备页（扫描/配对/管理）
+  ui/SettingsTab.kt        历史 + 设置（含检查更新）
+  ui/SyncViewModel.kt      状态与流程调度
+  sync/SyncEngine.kt         同步编排（预检 -> 直传 -> 并发装 -> 记），停止中断传输保留已完成记录
+  sync/SyncCoordinator.kt    全局同步锁/停止标记（UI 与 Agent 共用）
+  agent/HttpRequest.kt        Agent HTTP 字节级请求解析与鉴权/限速
+  sync/TransferProgress.kt   字节进度、预检判定、网段与端口解析（纯逻辑）
+  sync/SyncService.kt        同步期间的前台服务（通知 + WakeLock + WiFi 锁）
+  sync/LocalInstaller.kt     本机安装器（拉回后提交系统安装会话）
+  data/AppScanner2.kt        扫描本机已安装应用
+  sync/ApkExtractor.kt       提取 APK（含 split）
+  adb/AdbClient.kt          dadb 封装（含 split APK 安装的真实错误回传）
+  adb/AdbKeyAssets.kt       ADB 密钥管理（运行时生成、旧密钥作废）
+  adb/AdbCert.kt            自签 X.509 证书生成器（纯 JVM）
+  adb/AdbMdns.kt            mDNS 发现无线调试配对/连接端口
+  adb/WirelessPairing.kt    SPAKE2 + AES-GCM 配对协议
+  adb/Spake2.java           Ed25519 群上的 SPAKE2 实现
+  adb/WirelessDebugPairing.kt  配对二维码解析
+  adb/LanScanner.kt         局域网按 prefixLength 端口扫描（识别虚拟网卡、取 WiFi 网关、尝试绕过 TUN）
+  adb/NetCheck.kt           纯 JVM 判断：198.18.0.0/15 fake-ip 假地址识别
+  ui/CompareScreen.kt      对比页（搜索过滤 + 一键勾选 + 已选项置顶）
+  ui/QrScanScreen.kt       扫码页
+  ui/HelpScreen.kt         使用引导
+  data/DeviceCompare.kt      版本差异计算
+  data/InstallFailures.kt    ADB/pm 报错 -> 中文原因
+  data/DeviceStore.kt        DataStore 持久化（设备/历史/主题）
+  data/AppLogger.kt          运行日志（内存环形缓冲 + 落盘，可导出/清空）
+  ui/LogScreen.kt          运行日志查看页（级别筛选/清空/分享）
+  agent/AgentApiConfig.kt     Agent 接口配置（开关/端口/Bearer token）
+  agent/AgentHttpServer.kt    纯 JDK ServerSocket 的局域网 HTTP 服务
+  agent/AgentApiService.kt    Agent 接口后台前台服务（保活）
+  ui/AgentApiSection.kt    设置页 Agent 接口管理区
+  data/AppUpdate.kt          项目主页、检查更新（GitHub 直连 + 镜像回退）与应用内下载安装
+  data/Models.kt / Theme.kt / AppFilter.kt / ConflictRegistry.kt /
+  sync/InstallResultBus.kt / InstallResultReceiver.kt / SystemNotifier.kt / App.kt
 app/src/test/java/com/lh/appsync/   纯 JVM 单元测试（LogicTests + SecurityAndProgressTests）
 fastlane/metadata/android/   F-Droid / IzzyOnDroid 商店资料（中英）
 docs/f-droid/          fdroiddata metadata 草稿与上架提交说明
