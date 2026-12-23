@@ -307,9 +307,9 @@ class AgentHttpServer(
 
             AppLogger.i("AgentApi", "外部触发同步：${targets.size} 个应用 → ${devices.size} 台设备")
             SyncService.start(app, "Agent 接口触发同步 ${targets.size} 个应用…")
-            val records = engine.sync(targets, devices) { p ->
+            val records = engine.sync(targets, devices, onProgress = { p: SyncEngine.Progress ->
                 SyncService.update(app, "${p.currentApp} → ${p.currentDevice}（${p.appIndex + 1}/${p.appTotal}）")
-            }
+            })
             store.appendHistory(records)
             val ok = records.count { it.success }
             val details = JSONArray().apply {
