@@ -113,15 +113,16 @@ object AdbCert {
         val notBefore = Date(now - 24L * 3600 * 1000)
         val notAfter = Date(now + validityDays.toLong() * 24 * 3600 * 1000)
 
-        // TBSCertificate
+        // TBSCertificate: version [0] EXPLICIT v3 = 2, serialNumber, signature,
+        // issuer, validity, subject, subjectPublicKeyInfo
         val tbs = seq(
-            tlv(0xA0, integer(BigInteger.valueOf(2))), // version [0] EXPLICIT v3 = 2
-            integer(serial), // serialNumber
-            ALG_SHA256_RSA, // signature
-            commonName(cn), // issuer
-            seq(utcTime(notBefore), utcTime(notAfter)), // validity
-            commonName(cn), // subject
-            spki // subjectPublicKeyInfo
+            tlv(0xA0, integer(BigInteger.valueOf(2))),
+            integer(serial),
+            ALG_SHA256_RSA,
+            commonName(cn),
+            seq(utcTime(notBefore), utcTime(notAfter)),
+            commonName(cn),
+            spki
         )
 
         // 用私钥对 TBS 做 SHA256withRSA 签名
