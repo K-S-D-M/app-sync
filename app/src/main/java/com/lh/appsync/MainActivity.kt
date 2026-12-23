@@ -485,6 +485,7 @@ fun DevicesTab(vm: SyncViewModel) {
     val devices by vm.devices.collectAsState()
     val found by vm.found.collectAsState()
     val scanningLan by vm.scanningLan.collectAsState()
+    val verifyingFound by vm.verifyingFound.collectAsState()
     val busy by vm.busy.collectAsState()
     // 当前网络状态（本机 WiFi IP / 网关 / 是否开着代理虚拟网卡）与虚拟网卡提醒
     val netInfo by vm.netInfo.collectAsState()
@@ -667,7 +668,7 @@ fun DevicesTab(vm: SyncViewModel) {
                     if (scanningLan) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Default.WifiFind, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (scanningLan) "扫描中…" else "扫描")
+                    Text(if (scanningLan) "扫描中…" else if (verifyingFound) "验证中…" else "扫描")
                 }
             }
             val scanPorts by vm.scanPorts.collectAsState()
@@ -683,18 +684,64 @@ fun DevicesTab(vm: SyncViewModel) {
         }
 
         if (found.isNotEmpty()) {
+            item {
+                val avail = LanScanner.availableDevices(found)
+                if (avail.isNotEmpty()) {
+                    FilledTonalButton(
+                        onClick = { vm.addAllAvailableFound() },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Default.AddCircle, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("一键添加全部可用设备（${avail.size}）")
+                    }
+                }
+            }
             items(found, key = { "found-" + it.ip + ":" + it.port }) { f ->
+                val statusText = when {
+                    f.isSelf -> "（本机）"
+                    f.adbOk == true -> "✓ 可用"
+                    f.adbOk == false -> "✗ 无法 ADB 连接"
+                    verifyingFound -> "验证中…"
+                    else -> ""
+                }
+                val nameLine = f.deviceName.ifBlank {
+                    f.ip + when {
+                        f.isSelf -> "（本机）"
+                        f.isGateway -> "（热点主机 / 网关）"
+                        else -> ""
+                    }
+                }
+                val subLine = buildString {
+                    if (f.deviceName.isNotBlank()) append(f.ip)
+                    append(" · 端口 ${f.port}")
+                    if (f.androidVersion.isNotBlank()) append(" · Android ${f.androidVersion}")
+                    if (statusText.isNotBlank()) append(" · $statusText")
+                }
                 ListItem(
-                    headlineContent = { Text(
-                        f.ip + when {
-                            f.isSelf -> "（本机）"
-                            f.isGateway -> "（热点主机 / 网关）"
-                            else -> ""
-                        },
-                        fontWeight = FontWeight.Medium,
-                    ) },
-                    supportingContent = { Text("端口 ${f.port}", style = MaterialTheme.typography.bodySmall) },
-                    leadingContent = { Icon(Icons.Default.Devices, null, tint = MaterialTheme.colorScheme.primary) },
+                    headlineContent = {
+                        Text(
+                            nameLine + if (f.deviceName.isNotBlank() && f.isGateway) "（热点主机）" else "",
+                            fontWeight = FontWeight.Medium,
+                        )
+                    },
+                    supportingContent = { Text(subLine, style = MaterialTheme.typography.bodySmall) },
+                    leadingContent = {
+                        Icon(
+                            when (f.adbOk) {
+                                true -> Icons.Default.CheckCircle
+                                false -> Icons.Default.ErrorOutline
+                                else -> Icons.Default.Devices
+                            },
+                            null,
+                            tint = when (f.adbOk) {
+                                true -> MaterialTheme.colorScheme.primary
+                                false -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    },
                     trailingContent = {
                         if (!f.isSelf) TextButton(onClick = { vm.addDeviceFromFound(f) }) { Text("添加") }
                     },
@@ -702,7 +749,7 @@ fun DevicesTab(vm: SyncViewModel) {
             }
         } else if (!scanningLan && found.isEmpty()) {
             item {
-                Text("点“扫描”发现同一 WiFi 下开着所填端口的设备；开着代理时会先提醒关闭虚拟网卡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
+                Text("点“扫描”发现同一 WiFi 下开着所填端口的设备，并逐个验证 ADB 是否真正可用（✓ 可用才连得上）；开着代理时会先提醒关闭虚拟网卡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
             }
         }
 

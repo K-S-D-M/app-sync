@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,6 +94,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _scanningLan = MutableStateFlow(false)
     val scanningLan: StateFlow<Boolean> = _scanningLan.asStateFlow()
+
+    /** 扫描结果正在逐个做 ADB 连接验证（true 时界面显示“验证中…”） */
+    private val _verifyingFound = MutableStateFlow(false)
+    val verifyingFound: StateFlow<Boolean> = _verifyingFound.asStateFlow()
+
+    /** 验证扫描结果的协程句柄，重新扫描时取消旧的验证 */
+    private var verifyJob: Job? = null
 
     /** 当前网络环境（本机 WiFi IP、热点网关 IP、是否开着 VPN/代理虚拟网卡）；null 表示还没检测 */
     private val _netInfo = MutableStateFlow<LanScanner.NetInfo?>(null)
@@ -225,12 +234,48 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val dup = _devices.value.any { it.host == f.ip && it.port == f.port }
             if (dup) { _toast.value = "${f.ip} 已在列表中"; return@launch }
-            // 是热点网关（对方手机本身）时给个好认的名字
-            val label = if (f.isGateway) "热点主机 ${f.ip}" else "设备 ${f.ip}"
-            val d = TargetDevice(id = UUID.randomUUID().toString(), name = label, host = f.ip, port = f.port)
+            // 名称优先级：已验证读到的销售名/型号 > 热点网关 > 默认 IP 名
+            val label = f.deviceName.ifBlank { if (f.isGateway) "热点主机 ${f.ip}" else "设备 ${f.ip}" }
+            val d = TargetDevice(
+                id = UUID.randomUUID().toString(),
+                name = label,
+                host = f.ip,
+                port = f.port,
+                model = f.model,
+                marketName = f.marketName,
+                androidVersion = f.androidVersion,
+                lastSeen = if (f.adbOk == true) System.currentTimeMillis() else 0L,
+                lastConnected = if (f.adbOk == true) System.currentTimeMillis() else 0L,
+            )
             _devices.value = _devices.value + d
             store.saveDevices(_devices.value)
-            _toast.value = "已添加 ${f.ip}"
+            _toast.value = "已添加 ${label}"
+        }
+    }
+
+    /** 一键把扫描结果中所有 ADB 验证可用的设备加入列表（跳过已存在的） */
+    fun addAllAvailableFound() {
+        viewModelScope.launch {
+            val candidates = LanScanner.availableDevices(_found.value)
+            val existing = _devices.value.map { it.host to it.port }.toSet()
+            val fresh = candidates.filterNot { (it.ip to it.port) in existing }
+            if (fresh.isEmpty()) {
+                _toast.value = "没有可添加的新设备"
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            val added = fresh.map { f ->
+                val label = f.deviceName.ifBlank { if (f.isGateway) "热点主机 ${f.ip}" else "设备 ${f.ip}" }
+                TargetDevice(
+                    id = UUID.randomUUID().toString(),
+                    name = label, host = f.ip, port = f.port,
+                    model = f.model, marketName = f.marketName, androidVersion = f.androidVersion,
+                    lastSeen = now, lastConnected = now,
+                )
+            }
+            _devices.value = _devices.value + added
+            store.saveDevices(_devices.value)
+            _toast.value = "已添加 ${added.size} 台可用设备"
         }
     }
 
@@ -505,19 +550,66 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             }
             _scanningLan.value = true
             _found.value = emptyList()
+            verifyJob?.cancel()
             try {
-                _found.value = LanScanner.scan(app, ports, bypassVpn = bypassVpn)
+                val scanned = LanScanner.scan(app, ports, bypassVpn = bypassVpn)
+                _found.value = scanned
                 _netInfo.value = LanScanner.inspect(app)
                 when {
-                    _found.value.isEmpty() && bypassVpn ->
+                    scanned.isEmpty() && bypassVpn ->
                         _toast.value = "绕过扫描没有结果：可能代理拦截了局域网流量，建议关闭代理/VPN 后再扫描"
-                    _found.value.isEmpty() && info.wifiIp == null ->
+                    scanned.isEmpty() && info.wifiIp == null ->
                         _toast.value = "未连接 WiFi / 热点（当前是移动数据），请先连上对方手机热点再扫描"
-                    _found.value.isEmpty() ->
+                    scanned.isEmpty() ->
                         _toast.value = "没找到，检查端口是否正确（已扫 ${ports.joinToString(",")}）"
                 }
+                // 扫到候选后，逐个做 ADB 实际连接验证，标出真正可用的设备
+                if (scanned.isNotEmpty()) verifyFoundDevices(scanned)
             } finally {
                 _scanningLan.value = false
+            }
+        }
+    }
+
+    /**
+     * 并发对每个候选做 ADB 握手验证（纯读 getprop，不改动设备），逐项回填可用性 + 设备信息。
+     * 验证不占用全局 _busy，只更新扫描结果列表；重新扫描或离开时会取消旧任务。
+     */
+    private fun verifyFoundDevices(candidates: List<LanScanner.FoundDevice>) {
+        verifyJob?.cancel()
+        _verifyingFound.value = true
+        verifyJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val sem = kotlinx.coroutines.sync.Semaphore(6) // 最多 6 路并发，避免占满资源
+                val jobs = candidates.filterNot { it.isSelf }.map { f ->
+                    async(Dispatchers.IO) {
+                        sem.withPermit {
+                            val result = runCatching { adb.connect(f.ip, f.port) }
+                            f to result
+                        }
+                    }
+                }
+                // 每完成一台就立刻回填，界面可逐个看到「✓ 可用」
+                for (job in jobs) {
+                    val (f, result) = job.await()
+                    val info = result.getOrNull()
+                    val ok = info != null
+                    _found.value = _found.value.map {
+                        if (it.ip == f.ip && it.port == f.port) {
+                            it.copy(
+                                adbOk = ok,
+                                deviceName = info?.marketName?.trim().orEmpty()
+                                    .ifBlank { info?.model?.trim().orEmpty() }
+                                    .ifBlank { if (it.isGateway) "热点主机 ${it.ip}" else "" },
+                                model = info?.model?.trim().orEmpty(),
+                                marketName = info?.marketName?.trim().orEmpty(),
+                                androidVersion = info?.androidVersion?.trim().orEmpty(),
+                            )
+                        } else it
+                    }
+                }
+            } finally {
+                _verifyingFound.value = false
             }
         }
     }

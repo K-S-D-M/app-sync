@@ -106,6 +106,21 @@ class LogicTests {
         assertFalse(NetCheck.isFakeIp("not-an-ip"))
     }
 
+    // ---------- 扫描结果：只保留 ADB 验证可用的非本机设备 ----------
+    @Test
+    fun filterAvailableFoundDevices() {
+        val list = listOf(
+            LanScanner.FoundDevice("192.168.1.10", adbOk = true, deviceName = "REDMI K90"),
+            LanScanner.FoundDevice("192.168.1.11", adbOk = false),
+            LanScanner.FoundDevice("192.168.1.12", adbOk = null),
+            LanScanner.FoundDevice("192.168.1.1", isSelf = true, adbOk = true),
+            LanScanner.FoundDevice("192.168.1.20", adbOk = true, isGateway = true),
+        )
+        val avail = LanScanner.availableDevices(list)
+        assertEquals(2, avail.size)
+        assertEquals(listOf("192.168.1.10", "192.168.1.20"), avail.map { it.ip })
+    }
+
     // ---------- 自签证书生成：能被 JDK 解析、公钥与私钥匹配、签名可验证 ----------
     @Test
     fun selfSignedCertIsValid() {

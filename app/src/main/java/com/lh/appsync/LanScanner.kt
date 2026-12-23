@@ -31,6 +31,13 @@ object LanScanner {
         val isSelf: Boolean = false,
         /** 是否为 WiFi 默认网关：连着对方手机热点时，网关就是对方手机本身 */
         val isGateway: Boolean = false,
+        /** ADB 实际连接验证结果：null=未验证，true=可用，false=不可用 */
+        val adbOk: Boolean? = null,
+        /** 验证成功时读到的设备销售名（优先）或型号，空表示未取到 */
+        val deviceName: String = "",
+        val model: String = "",
+        val marketName: String = "",
+        val androidVersion: String = "",
     )
 
     /**
@@ -175,4 +182,8 @@ object LanScanner {
     /** 把 "192.168.43.1" 这样的点分 IPv4 转成 4 字节数组 */
     private fun parseIpv4(ip: String): ByteArray =
         ip.split('.').map { it.toInt().toByte() }.toByteArray()
+
+    /** 只保留 ADB 验证为可用的设备（供「一键添加全部可用」与单元测试复用） */
+    fun availableDevices(devices: List<FoundDevice>): List<FoundDevice> =
+        devices.filter { it.adbOk == true && !it.isSelf }
 }
