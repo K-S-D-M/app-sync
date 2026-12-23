@@ -3,7 +3,9 @@
 package com.lh.appsync
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
@@ -46,6 +48,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -997,6 +1002,15 @@ fun HistoryTab(vm: SyncViewModel) {
 @Composable
 fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, onLogs: () -> Unit = {}) {
     val mode by vm.themeMode.collectAsState()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<AppUpdate.CheckResult?>(null) }
+
+    fun openUrl(url: String) {
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { vm.toastValue("无法打开浏览器，请手动访问：$url") }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("外观", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -1094,6 +1108,94 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                 Spacer(Modifier.height(8.dp))
                 Text("v" + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            Row(
+                Modifier.fillMaxWidth().clickable { openUrl(AppUpdate.PROJECT_URL) }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.Language, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("项目主页", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("GitHub 仓库、更新日志与源码", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Default.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    if (checking) return@clickable
+                    checking = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { AppUpdate.check(BuildConfig.VERSION_NAME) }
+                        checking = false
+                        updateResult = r
+                    }
+                }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (checking) "正在检查更新…" else "检查更新", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("对比最新版本，发现更新可前往下载", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (checking) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
+    }
+
+    val upd = updateResult
+    if (upd != null) {
+        AlertDialog(
+            onDismissRequest = { updateResult = null },
+            title = {
+                Text(
+                    when (upd) {
+                        is AppUpdate.CheckResult.Update -> "发现新版本 v${upd.release.version}"
+                        is AppUpdate.CheckResult.UpToDate -> "已是最新版本"
+                        is AppUpdate.CheckResult.Error -> "检查更新失败"
+                    }
+                )
+            },
+            text = {
+                when (upd) {
+                    is AppUpdate.CheckResult.Update -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("当前 v${BuildConfig.VERSION_NAME} → 新版本 v${upd.release.version}，可前往项目发布页下载安装。")
+                        if (upd.release.notes.isNotBlank()) {
+                            Text(
+                                "更新说明：\n" + upd.release.notes.take(500),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 10,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    is AppUpdate.CheckResult.UpToDate -> Text("当前 v${BuildConfig.VERSION_NAME} 已是最新版本。")
+                    is AppUpdate.CheckResult.Error -> Text("${upd.message}\n请检查网络后重试，或前往项目主页查看发布记录。")
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (upd is AppUpdate.CheckResult.Update) {
+                        TextButton(onClick = {
+                            updateResult = null
+                            openUrl(upd.release.url)
+                        }) { Text("前往下载") }
+                    } else {
+                        TextButton(onClick = {
+                            updateResult = null
+                            openUrl(AppUpdate.RELEASES_URL)
+                        }) { Text("打开发布页") }
+                    }
+                    TextButton(onClick = { updateResult = null }) { Text("关闭") }
+                }
+            },
+        )
     }
 }

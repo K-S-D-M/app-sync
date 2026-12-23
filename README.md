@@ -35,7 +35,7 @@
   **已勾选的项自动排到列表顶部并滚回顶部**；
   可推送、可反向拉回（从对方 `pm path` 拉取 APK，再交给系统安装器确认安装）。
 - **历史页**：每次推送 / 拉回的结果与中文失败原因，最多保留 500 条。
-- **设置**：跟随系统 / 浅色 / 深色主题；使用引导页；诊断（运行日志查看/筛选/导出）；**Agent 外部接口**（局域网 HTTP 服务，供外部 AI Agent 调用同步能力，详见 [AGENT_API.md](AGENT_API.md)）；**手机本地 CLI**（`cli/appsync`，Termux 中命令行实现全部操作，见 [CLI.md](CLI.md)）。
+- **设置**：跟随系统 / 浅色 / 深色主题；使用引导页；诊断（运行日志查看/筛选/导出）；**Agent 外部接口**（局域网 HTTP 服务，供外部 AI Agent 调用同步能力，详见 [AGENT_API.md](AGENT_API.md)）；**手机本地 CLI**（`cli/appsync`，Termux 中命令行实现全部操作，见 [CLI.md](CLI.md)）；**关于**（项目主页 https://github.com/K-S-D-M/app-sync 与「检查更新」，联网对比 GitHub Releases 最新版本并提示前往下载）。
 - **同步保活**：同步/拉取期间启动前台服务（通知栏显示进度）+ WakeLock + WiFi 锁，
   并保持主设备屏幕常亮，切后台或息屏不会把安装打断。
 
@@ -176,6 +176,8 @@ local network — no account, no cloud, no third-party server.
 - Foreground service + WakeLock + WiFi lock and keep-screen-on during sync.
 - History (max 500), runtime logs (filter / clear / export), theme settings, and an
   on-device Agent HTTP API + local `appsync` CLI covering every operation (see `AGENT_API.md`, `CLI.md`).
+- About section: project homepage (https://github.com/K-S-D-M/app-sync) and "Check for
+  updates" against GitHub Releases with a download prompt.
 - Signature-conflict reinstall dialog auto-skips after 30s if not confirmed (keeps the
   target's existing app untouched).
 

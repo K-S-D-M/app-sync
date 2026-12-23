@@ -886,4 +886,5 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissPairMessage() { _pairMessage.value = null }
 
     fun consumeToast() { _toast.value = null }
+    fun toastValue(msg: String) { _toast.value = msg }
 }
