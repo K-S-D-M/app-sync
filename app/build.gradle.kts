@@ -1,9 +1,9 @@
 import java.io.File
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
 // 只有当本次构建命令里包含 Release 任务时才强制要求签名环境变量；
@@ -84,29 +84,29 @@ android {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
-    implementation("androidx.compose.ui:ui")
-    debugImplementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    debugImplementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons.extended)
+    implementation(libs.activity.compose)
+    implementation(libs.core.ktx)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.datastore.preferences)
     // QR 扫码（CameraX + ZXing 解码）
-    implementation("androidx.camera:camera-core:1.4.0")
-    implementation("androidx.camera:camera-camera2:1.4.0")
-    implementation("androidx.camera:camera-lifecycle:1.4.0")
-    implementation("androidx.camera:camera-view:1.4.0")
-    implementation("com.google.zxing:core:3.5.3")
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.zxing.core)
     // TLS1.3 exportKeyingMaterial 需要 Conscrypt
-    implementation("org.conscrypt:conscrypt-android:2.5.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation(libs.conscrypt.android)
+    implementation(libs.kotlinx.coroutines.android)
 
     // ADB client (no adb binary required)
-    implementation("dev.mobile:dadb:1.2.9")
+    implementation(libs.dadb)
 
     // 单元测试（纯 JVM：差异对比 / 失败归类 / 配对码解析 / SPAKE2 / 证书生成）
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
 }
