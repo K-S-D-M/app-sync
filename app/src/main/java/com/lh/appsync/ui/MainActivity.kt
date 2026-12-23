@@ -204,6 +204,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             CenterAlignedTopAppBar(
+                expandedHeight = 52.dp,
                 title = { Text(stringResource(R.string.tab_title_app_sync), fontWeight = FontWeight.SemiBold) },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = scheme.background,
@@ -219,7 +220,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = scheme.surfaceContainer, tonalElevation = 0.dp) {
+            NavigationBar(modifier = Modifier.height(64.dp), containerColor = scheme.surfaceContainer, tonalElevation = 0.dp) {
                 NavigationBarItem(
                     selected = tab == 0,
                     onClick = { tab = 0 },

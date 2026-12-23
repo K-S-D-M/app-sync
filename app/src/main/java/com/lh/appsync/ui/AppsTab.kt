@@ -2,11 +2,17 @@
 
 package com.lh.appsync.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -16,6 +22,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -103,84 +113,113 @@ fun AppsTab(vm: SyncViewModel) {
     val enabledDevices = remember(devices) { devices.filter { it.enabled } }
     val selectedDeviceIds by vm.selectedDeviceIds.collectAsState()
 
-    Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text(stringResource(R.string.apps_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, stringResource(R.string.common_clear)) }
+    // 列表上滑时收起顶部控件腾出可视区，下滑或回顶部展开
+    val listState = rememberLazyListState()
+    var headerExpanded by rememberSaveable { mutableStateOf(true) }
+    val atTop by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        }
+    }
+    LaunchedEffect(atTop) { if (atTop) headerExpanded = true }
+    val headerScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                when {
+                    available.y < -12f -> headerExpanded = false
+                    available.y > 12f -> headerExpanded = true
                 }
-            },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(50.dp),
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-            )
-        )
-
-        val filter by vm.filter.collectAsState()
-        val scanning by vm.scanning.collectAsState()
-        SingleChoiceSegmentedButtonRow(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(38.dp)
-        ) {
-            val labels = listOf(stringResource(R.string.apps_filter_third_party) to AppFilter.THIRD_PARTY, stringResource(R.string.apps_filter_system) to AppFilter.SYSTEM, stringResource(R.string.common_all) to AppFilter.ALL)
-            labels.forEachIndexed { i, (label, f) ->
-                SegmentedButton(
-                    selected = filter == f,
-                    onClick = { vm.setFilter(f) },
-                    shape = SegmentedButtonDefaults.itemShape(i, labels.size)
-                ) { Text(label) }
+                return Offset.Zero
             }
         }
-        // 发送到哪些设备（不选 = 所有已启用设备）
-        if (enabledDevices.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(stringResource(R.string.apps_send_to), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                enabledDevices.forEach { d ->
-                    FilterChip(
-                        selected = d.id in selectedDeviceIds,
-                        onClick = { vm.toggleDeviceSelected(d.id) },
-                        label = { Text(d.name) }
+    }
+
+    val filtered = remember(apps, query) {
+        apps.filter {
+            query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().nestedScroll(headerScrollConnection)) {
+        AnimatedVisibility(
+            visible = headerExpanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.apps_search_placeholder)) },
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, stringResource(R.string.common_clear)) }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(50.dp),
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     )
+                )
+
+                val filter by vm.filter.collectAsState()
+                val scanning by vm.scanning.collectAsState()
+                SingleChoiceSegmentedButtonRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(38.dp)
+                ) {
+                    val labels = listOf(stringResource(R.string.apps_filter_third_party) to AppFilter.THIRD_PARTY, stringResource(R.string.apps_filter_system) to AppFilter.SYSTEM, stringResource(R.string.common_all) to AppFilter.ALL)
+                    labels.forEachIndexed { i, (label, f) ->
+                        SegmentedButton(
+                            selected = filter == f,
+                            onClick = { vm.setFilter(f) },
+                            shape = SegmentedButtonDefaults.itemShape(i, labels.size)
+                        ) { Text(label) }
+                    }
                 }
-                if (selectedDeviceIds.isNotEmpty()) {
-                    TextButton(onClick = { vm.clearDeviceSelection() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.common_all)) }
+                // 发送到哪些设备（不选 = 所有已启用设备）
+                if (enabledDevices.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(stringResource(R.string.apps_send_to), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        enabledDevices.forEach { d ->
+                            FilterChip(
+                                selected = d.id in selectedDeviceIds,
+                                onClick = { vm.toggleDeviceSelected(d.id) },
+                                label = { Text(d.name) }
+                            )
+                        }
+                        if (selectedDeviceIds.isNotEmpty()) {
+                            TextButton(onClick = { vm.clearDeviceSelection() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.common_all)) }
+                        }
+                    }
+                }
+
+                if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+
+                PendingInboxCard(vm)
+
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(40.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(R.string.apps_selected_count, selected.size, filtered.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { vm.selectAll(filtered) }) { Text(stringResource(R.string.apps_select_all)) }
+                    TextButton(onClick = { vm.clearSelection() }) { Text(stringResource(R.string.common_clear)) }
+                    IconButton(onClick = { vm.refreshApps() }) { Icon(Icons.Default.Refresh, stringResource(R.string.apps_cd_refresh)) }
                 }
             }
-        }
-
-        if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
-
-        PendingInboxCard(vm)
-
-        val filtered = remember(apps, query) {
-            apps.filter {
-                query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true)
-            }
-        }
-
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(40.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                stringResource(R.string.apps_selected_count, selected.size, filtered.size),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = { vm.selectAll(filtered) }) { Text(stringResource(R.string.apps_select_all)) }
-            TextButton(onClick = { vm.clearSelection() }) { Text(stringResource(R.string.common_clear)) }
-            IconButton(onClick = { vm.refreshApps() }) { Icon(Icons.Default.Refresh, stringResource(R.string.apps_cd_refresh)) }
         }
 
         if (progress != null) {
@@ -227,7 +266,7 @@ fun AppsTab(vm: SyncViewModel) {
             }
         }
 
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             items(filtered, key = { it.packageName }) { app ->
                 val checked = app.packageName in selected
                 AppRow(
@@ -245,14 +284,14 @@ fun AppsTab(vm: SyncViewModel) {
             shadowElevation = 0.dp
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
                     onClick = { vm.startSync() },
                     enabled = !busy && selected.isNotEmpty(),
-                    modifier = Modifier.weight(1f).height(44.dp),
+                    modifier = Modifier.weight(1f).height(40.dp),
                     shape = RoundedCornerShape(24.dp)
                 ) {
                     if (busy) {
@@ -280,7 +319,7 @@ fun AppsTab(vm: SyncViewModel) {
                     OutlinedButton(
                         onClick = { vm.stopSync() },
                         enabled = !stopping,
-                        modifier = Modifier.height(44.dp),
+                        modifier = Modifier.height(40.dp),
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                     ) { Text(if (stopping) stringResource(R.string.apps_stopping) else stringResource(R.string.apps_stop)) }
@@ -294,11 +333,11 @@ fun AppsTab(vm: SyncViewModel) {
 fun AppRow(app: AppEntry, checked: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AppIcon(app.icon, size = 40)
-        Spacer(Modifier.width(14.dp))
+        AppIcon(app.icon, size = 36)
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 app.label,
@@ -318,7 +357,7 @@ fun AppRow(app: AppEntry, checked: Boolean, onToggle: () -> Unit) {
                         append("%.1f MB".format(app.totalBytes / 1048576.0))
                     }
                 },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
