@@ -207,7 +207,7 @@ class SyncEngine(
         val okCount = records.count { it.success }
         AppLogger.i("Sync", "同步结束：成功 $okCount / ${records.size}" + if (stopRequested) "（已请求停止）" else "")
         onProgress(Progress(apps.size, apps.size, devices.size, devices.size, "", "", snapshot(), finished = true))
-        records.toList()
+        return records.toList()
     }
 
     /** 连接类错误重试一次；停止后不重试 */

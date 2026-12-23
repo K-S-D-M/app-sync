@@ -15,4 +15,6 @@ local.properties
 *.aab
 *.keystore
 *.jks
-app/release/
+app/release/*.pem
+*.key
+.env
