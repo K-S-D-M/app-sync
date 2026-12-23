@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -270,7 +271,7 @@ fun DevicesTab(vm: SyncViewModel) {
                     ) {
                         Icon(Icons.Default.AddCircle, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.devices_add_all_available, avail.size))
+                        Text(pluralStringResource(R.plurals.devices_add_all_available, avail.size, avail.size))
                     }
                 }
             }
@@ -360,7 +361,7 @@ fun DevicesTab(vm: SyncViewModel) {
                     },
                 ) { Text(stringResource(R.string.devices_add)) }
             },
-            dismissButton = { TextButton({ showDialog = false }) { Text(stringResource(R.string.devices_cancel)) } },
+            dismissButton = { TextButton({ showDialog = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 
@@ -385,7 +386,7 @@ fun DevicesTab(vm: SyncViewModel) {
                     },
                 ) { Text(stringResource(R.string.devices_save)) }
             },
-            dismissButton = { TextButton({ editDevice = null }) { Text(stringResource(R.string.devices_cancel)) } },
+            dismissButton = { TextButton({ editDevice = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 
@@ -427,7 +428,7 @@ fun DevicesTab(vm: SyncViewModel) {
                     if (info.canBypass) {
                         TextButton(onClick = { vm.dismissVpnNotice(); vm.scanLan(bypassVpn = true) }) { Text(stringResource(R.string.devices_scan_anyway_bypass)) }
                     }
-                    TextButton(onClick = { vm.dismissVpnNotice() }) { Text(stringResource(R.string.devices_cancel)) }
+                    TextButton(onClick = { vm.dismissVpnNotice() }) { Text(stringResource(R.string.common_cancel)) }
                 }
             },
         )
@@ -468,7 +469,7 @@ fun DevicesTab(vm: SyncViewModel) {
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { showIpGuide = false }) { Text(stringResource(R.string.devices_got_it)) } },
+            confirmButton = { TextButton(onClick = { showIpGuide = false }) { Text(stringResource(R.string.common_got_it)) } },
         )
     }
 }

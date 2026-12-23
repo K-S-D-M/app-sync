@@ -26,6 +26,8 @@ appsync help
 
 ## 3. Agent 调用约定
 
+- 返回 JSON 的 `message` 文案跟随手机系统语言（英文 / 简体中文 / 繁体中文），字段名不变，解析请以字段为准、不要匹配文案。
+
 - 每条命令形如 `appsync <命令> [参数]`，stdout 输出一行 JSON（`"ok":true` 表示成功）。
 - 环境变量：`APPSYNC_HOST`（默认 `127.0.0.1`）、`APPSYNC_PORT`（默认 `1145`）、`APPSYNC_TOKEN` / `APPSYNC_TOKEN_FILE`（默认读 `~/.appsync_token`，必需）。
 - 若输出含 `"错误：连不上 AppSync 服务"`，说明服务未开启或端口不符。

@@ -51,7 +51,7 @@ fun AgentApiSection() {
     val clipboard = remember { ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
     fun copy(text: String, label: String) {
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-        toast(L10n.get(R.string.agent_section_copied, label))
+        toast(L10n.get(R.string.agent_copied, label))
     }
 
     Card(
@@ -63,15 +63,15 @@ fun AgentApiSection() {
                 Icon(Icons.Default.Cloud, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.agent_section_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text(stringResource(R.string.agent_section_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.agent_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.agent_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(
                     checked = running,
                     onCheckedChange = { on ->
                         if (on) {
                             val p = portText.toIntOrNull()?.coerceIn(1024, 65535)
-                            if (p == null) { toast(L10n.get(R.string.agent_section_port_invalid)); return@Switch }
+                            if (p == null) { toast(L10n.get(R.string.agent_port_invalid)); return@Switch }
                             AgentApiConfig.setPort(ctx, p)
                             AgentApiConfig.setEnabled(ctx, true)
                             AgentApiService.start(ctx)
@@ -84,20 +84,20 @@ fun AgentApiSection() {
             }
 
             if (running) {
-                val addr = "http://${ip ?: stringResource(R.string.agent_section_local_ip_placeholder)}:${AgentApiConfig.port(ctx)}"
-                Text(stringResource(R.string.agent_section_address_heading), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                val addr = "http://${ip ?: stringResource(R.string.agent_local_ip_placeholder)}:${AgentApiConfig.port(ctx)}"
+                Text(stringResource(R.string.agent_address_heading), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(addr, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { copy(addr, L10n.get(R.string.agent_section_address_label)) }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.agent_section_copy_address), Modifier.size(18.dp)) }
+                    IconButton(onClick = { copy(addr, L10n.get(R.string.agent_address_label)) }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.agent_copy_address), Modifier.size(18.dp)) }
                 }
-                Text(stringResource(R.string.agent_section_token_heading), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.agent_token_heading), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(token, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { copy(token, "Token") }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.agent_section_copy_token), Modifier.size(18.dp)) }
-                    IconButton(onClick = { confirmReset = true }) { Icon(Icons.Default.Refresh, stringResource(R.string.agent_section_reset_token_desc), Modifier.size(18.dp)) }
+                    IconButton(onClick = { copy(token, "Token") }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.agent_copy_token), Modifier.size(18.dp)) }
+                    IconButton(onClick = { confirmReset = true }) { Icon(Icons.Default.Refresh, stringResource(R.string.agent_reset_token_desc), Modifier.size(18.dp)) }
                 }
                 Text(
-                    stringResource(R.string.agent_section_curl_example, token, addr),
+                    stringResource(R.string.agent_curl_example, token, addr),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -106,14 +106,14 @@ fun AgentApiSection() {
             OutlinedTextField(
                 value = portText,
                 onValueChange = { portText = it },
-                label = { Text(stringResource(R.string.agent_section_port_label)) },
+                label = { Text(stringResource(R.string.agent_port_label)) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !running,
             )
             Text(
-                stringResource(R.string.agent_section_description),
+                stringResource(R.string.agent_description),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -123,17 +123,17 @@ fun AgentApiSection() {
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text(stringResource(R.string.agent_section_reset_title)) },
-            text = { Text(stringResource(R.string.agent_section_reset_body)) },
+            title = { Text(stringResource(R.string.agent_reset_title)) },
+            text = { Text(stringResource(R.string.agent_reset_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     token = AgentApiConfig.rotateToken(ctx)
                     if (running) { AgentApiService.stop(ctx); AgentApiService.start(ctx) }
                     confirmReset = false
-                    toast(L10n.get(R.string.agent_section_token_reset))
-                }) { Text(stringResource(R.string.agent_section_reset), color = MaterialTheme.colorScheme.error) }
+                    toast(L10n.get(R.string.agent_token_reset))
+                }) { Text(stringResource(R.string.agent_reset), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.agent_section_cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }

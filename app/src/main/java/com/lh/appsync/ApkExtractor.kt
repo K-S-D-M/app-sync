@@ -45,7 +45,7 @@ object ApkExtractor {
         ai.splitSourceDirs?.let { paths.addAll(it) }
         val sources = paths.filterNotNull().distinct().map { File(it) }
             .filter { it.exists() && it.length() > 0 }
-        if (sources.isEmpty()) throw IllegalStateException("无法读取 $packageName 的 APK（权限不足）")
+        if (sources.isEmpty()) throw IllegalStateException(L10n.get(R.string.sync_extract_cannot_read_apk, packageName))
 
         // 直传：全部源文件可读就直接用
         if (sources.all { it.canRead() }) {
@@ -57,7 +57,7 @@ object ApkExtractor {
         val free = runCatching { StatFs(context.cacheDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE)
         if (free < total) {
             throw IllegalStateException(
-                "本机剩余空间不足，无法暂存 ${ByteProgress.formatBytes(total)} 的 APK（剩 ${ByteProgress.formatBytes(free)}）"
+                L10n.get(R.string.sync_extract_insufficient_local_space, ByteProgress.formatBytes(total), ByteProgress.formatBytes(free))
             )
         }
         val outDir = File(context.cacheDir, "apk_export/$packageName")
@@ -72,7 +72,7 @@ object ApkExtractor {
             files.add(dst)
             copiedBytes += dst.length()
         }
-        if (files.isEmpty()) throw IllegalStateException("无法读取 $packageName 的 APK（权限不足）")
+        if (files.isEmpty()) throw IllegalStateException(L10n.get(R.string.sync_extract_cannot_read_apk, packageName))
         return Result(outDir, files, copiedBytes, copied = true)
     }
 
@@ -104,7 +104,7 @@ object ApkExtractor {
             }
         }
         if (dst.length() != src.length()) {
-            throw IllegalStateException("拷贝长度不一致: ${src.name} ${src.length()} -> ${dst.length()}")
+            throw IllegalStateException(L10n.get(R.string.sync_extract_copy_length_mismatch, src.name, src.length(), dst.length()))
         }
     }
 }

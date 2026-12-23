@@ -94,7 +94,7 @@ class AgentHttpServer(
                 val limited = authLimiter.recordFailure(remoteIp)
                 AppLogger.w("AgentApi", "鉴权失败：$remoteIp ${req.method} ${req.path}" + if (limited) "（已触发限速）" else "")
                 writeResponse(sock, if (limited) 429 else 401,
-                    JSONObject().put("ok", false).put("error", "unauthorized: 需要 Authorization: Bearer <token>"))
+                    JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_unauthorized)))
                 return
             }
             authLimiter.recordSuccess(remoteIp)
@@ -134,8 +134,8 @@ class AgentHttpServer(
                     body.optString("action", "").lowercase() !in setOf("delete", "update") -> {
                     val host = body.optString("host", "").trim()
                     val port = body.optInt("port", 5555)
-                    val name = body.optString("name", "").trim().ifBlank { "设备 $host" }
-                    if (host.isBlank()) 400 to JSONObject().put("ok", false).put("error", "host 不能为空")
+                    val name = body.optString("name", "").trim().ifBlank { L10n.get(R.string.sync_device_name, host) }
+                    if (host.isBlank()) 400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_host_required))
                     else {
                         val list = store.loadDevices().toMutableList()
                         val exists = list.any { it.host == host && it.port == port }
@@ -191,14 +191,14 @@ class AgentHttpServer(
                 p == "/connect" && method == "POST" -> {
                     val host = body.optString("host", "").trim()
                     val port = body.optInt("port", 5555)
-                    if (host.isBlank()) 400 to JSONObject().put("ok", false).put("error", "host 不能为空")
+                    if (host.isBlank()) 400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_host_required))
                     else {
                         val info = try { adb.connect(host, port) } catch (_: Exception) { null }
                         AppLogger.log(
                             if (info != null) AppLogger.Level.I else AppLogger.Level.W,
                             "AgentApi", "测试连接 $host:$port → ${if (info != null) "成功 ${info.marketName.ifBlank { info.model }}" else "失败"}",
                         )
-                        if (info == null) 200 to JSONObject().put("ok", false).put("error", "ADB 连接失败")
+                        if (info == null) 200 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_adb_connect_failed))
                         else 200 to JSONObject().put("ok", true).put("name", info.marketName)
                             .put("model", info.model).put("androidVersion", info.androidVersion)
                     }
@@ -246,14 +246,14 @@ class AgentHttpServer(
                         "scan" -> dispatch("GET", "/scan", query, body)
                         "stop" -> dispatch("POST", "/stop", query, body)
                         else -> 400 to JSONObject().put("ok", false)
-                            .put("error", "未知 action，支持 sync_apps / scan / stop")
+                            .put("error", L10n.get(R.string.agent_unknown_action))
                     }
                 }
 
                 p == "/stop" && method == "POST" -> {
                     engine.requestStop()
                     AppLogger.i("AgentApi", "收到停止同步请求")
-                    200 to JSONObject().put("ok", true).put("message", "已请求停止（正在中断当前传输）")
+                    200 to JSONObject().put("ok", true).put("message", L10n.get(R.string.agent_stop_requested))
                 }
 
                 p == "/logs" && method == "GET" -> {
@@ -302,7 +302,7 @@ class AgentHttpServer(
                     val theme = body.optString("theme", "").trim().uppercase()
                     if (theme.isNotEmpty()) {
                         val mode = runCatching { ThemeMode.valueOf(theme) }.getOrNull()
-                        if (mode == null) err = "theme 只能是 SYSTEM / LIGHT / DARK"
+                        if (mode == null) err = L10n.get(R.string.agent_theme_invalid)
                         else {
                             store.saveThemeMode(mode)
                             changes.add("theme=$theme")
@@ -311,7 +311,7 @@ class AgentHttpServer(
                     val portOpt = body.optString("port", "").trim()
                     if (err == null && portOpt.isNotEmpty()) {
                         val np = portOpt.toIntOrNull()
-                        if (np == null || np !in 1024..65535) err = "port 需为 1024-65535"
+                        if (np == null || np !in 1024..65535) err = L10n.get(R.string.agent_port_invalid_detail)
                         else if (np != AgentApiConfig.port(app)) {
                             AgentApiConfig.setPort(app, np)
                             needRestart = true
@@ -359,7 +359,7 @@ class AgentHttpServer(
                     val list = store.loadDevices().toMutableList()
                     val before = list.size
                     list.removeAll { it.id == id }
-                    if (list.size == before) 404 to JSONObject().put("ok", false).put("error", "设备不存在：$id")
+                    if (list.size == before) 404 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_device_not_found, id))
                     else {
                         store.saveDevices(list)
                         AppLogger.i("AgentApi", "删除设备 $id")
@@ -373,7 +373,7 @@ class AgentHttpServer(
                     val id = body.optString("id", "")
                     val list = store.loadDevices().toMutableList()
                     val idx = list.indexOfFirst { it.id == id }
-                    if (idx < 0) 404 to JSONObject().put("ok", false).put("error", "设备不存在：$id")
+                    if (idx < 0) 404 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_device_not_found, id))
                     else {
                         val old = list[idx]
                         val updated = old.copy(
@@ -394,12 +394,12 @@ class AgentHttpServer(
                 // 清空日志 / 历史
                 p == "/logs" && method == "DELETE" -> {
                     AppLogger.clear()
-                    200 to JSONObject().put("ok", true).put("message", "日志已清空")
+                    200 to JSONObject().put("ok", true).put("message", L10n.get(R.string.agent_logs_cleared))
                 }
                 p == "/history" && method == "DELETE" -> {
                     store.clearHistory()
                     AppLogger.i("AgentApi", "清空同步历史")
-                    200 to JSONObject().put("ok", true).put("message", "历史已清空")
+                    200 to JSONObject().put("ok", true).put("message", L10n.get(R.string.agent_history_cleared))
                 }
 
                 // 服务自身控制（CLI）：{"action":"stop"|"restart"}
@@ -408,13 +408,13 @@ class AgentHttpServer(
                         AgentApiConfig.setEnabled(app, false)
                         AppLogger.i("AgentApi", "CLI 请求停止服务")
                         Thread { try { Thread.sleep(200) } catch (_: InterruptedException) {}; AgentApiService.stop(app) }.start()
-                        200 to JSONObject().put("ok", true).put("message", "服务将停止")
+                        200 to JSONObject().put("ok", true).put("message", L10n.get(R.string.agent_service_will_stop))
                     }
                     "restart" -> {
                         AgentApiService.restart(app)
-                        200 to JSONObject().put("ok", true).put("message", "服务将重启")
+                        200 to JSONObject().put("ok", true).put("message", L10n.get(R.string.agent_service_will_restart))
                     }
-                    else -> 400 to JSONObject().put("ok", false).put("error", "action 只能是 stop / restart")
+                    else -> 400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_service_action_invalid))
                 }
 
                 else -> 404 to JSONObject().put("ok", false).put("error", "not found: $method $p")
@@ -430,10 +430,10 @@ class AgentHttpServer(
         val pkgsPre = body.optJSONArray("packages")
         if ((pkgsPre == null || pkgsPre.length() == 0) && !body.optBoolean("confirmAll", false)) {
             return 400 to JSONObject().put("ok", false)
-                .put("error", "未指定 packages 时必须传 confirmAll=true 才能全量同步全部第三方应用")
+                .put("error", L10n.get(R.string.agent_confirm_all_required))
         }
         if (SyncCoordinator.isRunning()) {
-            return 409 to JSONObject().put("ok", false).put("error", "已有同步任务在进行中（UI 或 Agent）")
+            return 409 to JSONObject().put("ok", false).put("error", L10n.get(R.string.sync_sync_already_running))
         }
         try {
             val allDevices = store.loadDevices().filter { it.enabled }
@@ -441,19 +441,19 @@ class AgentHttpServer(
                 (0 until arr.length()).map { arr.optString(it) }.toSet()
             }
             val devices = if (devIds.isNullOrEmpty()) allDevices else allDevices.filter { it.id in devIds }
-            if (devices.isEmpty()) return 400 to JSONObject().put("ok", false).put("error", "没有可用的目标设备")
+            if (devices.isEmpty()) return 400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_no_target_devices))
 
             val allApps = scanner.scan(AppFilter.THIRD_PARTY)
             val pkgs = body.optJSONArray("packages")?.let { arr ->
                 (0 until arr.length()).map { arr.optString(it) }.toSet()
             }
             val targets = if (pkgs.isNullOrEmpty()) allApps else allApps.filter { it.packageName in pkgs }
-            if (targets.isEmpty()) return 400 to JSONObject().put("ok", false).put("error", "没有可推送的应用")
+            if (targets.isEmpty()) return 400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_no_apps_to_push))
 
             AppLogger.i("AgentApi", "外部触发同步：${targets.size} 个应用 → ${devices.size} 台设备")
-            SyncService.start(app, "Agent 接口触发同步 ${targets.size} 个应用…")
+            SyncService.start(app, L10n.get(R.string.agent_sync_triggered, targets.size))
             val records = engine.sync(targets, devices, onProgress = { p: SyncEngine.Progress ->
-                SyncService.update(app, "${p.currentApp} → ${p.currentDevice}（${p.appIndex + 1}/${p.appTotal}）" + (p.bytes?.let { " · ${it.describe()}" } ?: ""))
+                SyncService.update(app, L10n.get(R.string.sync_progress_notification, p.currentApp, p.currentDevice, p.appIndex + 1, p.appTotal, p.bytes?.let { " · ${it.describe()}" } ?: ""))
             })
             store.appendHistory(records)
             val ok = records.count { it.success }
@@ -475,7 +475,7 @@ class AgentHttpServer(
                 .put("stopped", engine.isStopRequested())
                 .put("records", details)
         } catch (e: IllegalStateException) {
-            return 409 to JSONObject().put("ok", false).put("error", e.message ?: "已有同步任务在进行中")
+            return 409 to JSONObject().put("ok", false).put("error", e.message ?: L10n.get(R.string.sync_sync_already_running_fallback))
         } finally {
             SyncService.stop(app)
         }

@@ -106,8 +106,8 @@ class AgentApiService : Service() {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Agent 接口服务", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "供外部 Agent 调用应用同步能力的后台 HTTP 服务"
+                NotificationChannel(CHANNEL_ID, L10n.get(R.string.agent_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = L10n.get(R.string.agent_channel_description)
                     setShowBadge(false)
                 },
             )
@@ -118,8 +118,8 @@ class AgentApiService : Service() {
         )
         return NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Agent 接口运行中")
-            .setContentText("局域网 http://<本机IP>:$port  ·  点击管理")
+            .setContentTitle(L10n.get(R.string.agent_notification_title))
+            .setContentText(L10n.get(R.string.agent_notification_text, port))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)

@@ -56,8 +56,8 @@ class SyncService : Service() {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 nm.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "同步进度", NotificationManager.IMPORTANCE_LOW).apply {
-                        description = "同步/拉取应用时的常驻进度通知"
+                    NotificationChannel(CHANNEL_ID, L10n.get(R.string.sync_service_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+                        description = L10n.get(R.string.sync_service_channel_description)
                         setShowBadge(false)
                     }
                 )
@@ -72,7 +72,7 @@ class SyncService : Service() {
             )
             return NotificationCompat.Builder(ctx, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("应用同步")
+                .setContentTitle(L10n.get(R.string.sync_service_notification_title))
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -108,7 +108,7 @@ class SyncService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val text = intent?.getStringExtra(EXTRA_TEXT) ?: "正在同步…"
+        val text = intent?.getStringExtra(EXTRA_TEXT) ?: L10n.get(R.string.sync_service_syncing)
         val notif = build(this, text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Android 10+ 带类型启动前台服务；必须与 Manifest 里的 foregroundServiceType="dataSync" 对应

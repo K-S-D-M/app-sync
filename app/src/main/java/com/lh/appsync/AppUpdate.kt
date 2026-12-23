@@ -63,13 +63,13 @@ object AppUpdate {
 
     /** 同步执行网络请求，需在 Dispatchers.IO 中调用 */
     fun check(currentVersion: String): CheckResult {
-        var lastErr = "无法连接 GitHub，请检查网络"
+        var lastErr = L10n.get(R.string.settings_update_cannot_connect_github)
         for (api in API_SOURCES) {
             val text = httpGet(api, 8000) ?: continue
             try {
                 val obj = JSONObject(text)
                 val tag = obj.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
-                if (tag.isEmpty()) { lastErr = "无法解析版本号"; continue }
+                if (tag.isEmpty()) { lastErr = L10n.get(R.string.settings_update_cannot_parse_version); continue }
                 val url = obj.optString("html_url", RELEASES_URL).ifBlank { RELEASES_URL }
                 val notes = obj.optString("body", "").trim()
                 val asset = findApkAsset(obj.optJSONArray("assets"))
@@ -92,13 +92,13 @@ object AppUpdate {
      */
     fun downloadApk(release: Release, onProgress: (Int) -> Unit): DownloadResult {
         if (!BuildConfig.SELF_UPDATE) {
-            return DownloadResult.Failed("此版本（F-Droid）不支持应用内下载更新，请通过商店或发布页更新")
+            return DownloadResult.Failed(L10n.get(R.string.settings_update_fdroid_no_in_app_update))
         }
         val expectedSha = release.sha256
-            ?: return DownloadResult.Failed("更新日志未声明 SHA-256 哈希，已拒绝自动安装，请去发布页手动下载")
+            ?: return DownloadResult.Failed(L10n.get(R.string.settings_update_no_sha256_declared))
         val downloadUrl = release.downloadUrl
-        val dir = updateDir() ?: return DownloadResult.Failed("无法创建下载目录")
-        var lastErr = "下载失败"
+        val dir = updateDir() ?: return DownloadResult.Failed(L10n.get(R.string.settings_update_cannot_create_download_dir))
+        var lastErr = L10n.get(R.string.settings_update_download_failed)
         for (prefix in DOWNLOAD_PREFIXES) {
             val candidate = prefix + downloadUrl
             var conn: HttpURLConnection? = null
@@ -133,14 +133,14 @@ object AppUpdate {
                 val got = fis.read(header)
                 fis.close()
                 if (got < 2 || header[0] != 0x50.toByte() || header[1] != 0x4B.toByte()) {
-                    lastErr = "下载内容不是有效安装包"
+                    lastErr = L10n.get(R.string.settings_update_download_not_valid_package)
                     tmp.delete()
                     continue
                 }
                 // 哈希校验：与更新日志末尾声明的 SHA-256 比对（镜像源同样要过这一关）
                 val actualSha = sha256Hex(tmp)
                 if (!actualSha.equals(expectedSha, ignoreCase = true)) {
-                    lastErr = "SHA-256 校验失败（期望 $expectedSha，实际 $actualSha），已拒绝安装"
+                    lastErr = L10n.get(R.string.settings_update_sha256_mismatch, expectedSha, actualSha)
                     AppLogger.w("AppUpdate", lastErr)
                     tmp.delete()
                     continue
@@ -155,7 +155,7 @@ object AppUpdate {
                 }
                 val apk = File(dir, "app-release-latest.apk")
                 if (apk.exists()) apk.delete()
-                if (!tmp.renameTo(apk)) { lastErr = "保存安装包失败"; tmp.delete(); continue }
+                if (!tmp.renameTo(apk)) { lastErr = L10n.get(R.string.settings_update_save_package_failed); tmp.delete(); continue }
                 onProgress(100)
                 return DownloadResult.Ready(apk)
             } catch (e: Exception) {
@@ -273,17 +273,17 @@ object AppUpdate {
 
     /** 校验下载包的包名、版本号、签名证书；通过返回 null，否则返回中文失败原因。 */
     private fun verifyPackage(apk: File, release: Release): String? {
-        val ctx = App.instance ?: return "无法校验安装包（应用上下文不可用）"
+        val ctx = App.instance ?: return L10n.get(R.string.settings_update_cannot_verify_no_context)
         val pm = ctx.packageManager
         val flags = PackageManager.GET_SIGNING_CERTIFICATES
         val archive = runCatching { pm.getPackageArchiveInfo(apk.absolutePath, flags) }.getOrNull()
-            ?: return "无法解析下载的安装包，已拒绝安装"
+            ?: return L10n.get(R.string.settings_update_cannot_parse_package)
         if (archive.packageName != ctx.packageName) {
-            return "安装包包名不符（${archive.packageName}），已拒绝安装"
+            return L10n.get(R.string.settings_update_package_name_mismatch, archive.packageName)
         }
         val archiveVersion = (archive.versionName ?: "").removePrefix("v").removePrefix("V")
         if (archiveVersion != release.version) {
-            return "安装包版本不符（包内 $archiveVersion，日志 ${release.version}），已拒绝安装"
+            return L10n.get(R.string.settings_update_package_version_mismatch, archiveVersion, release.version)
         }
         val current = runCatching {
             if (Build.VERSION.SDK_INT >= 33) {
@@ -291,11 +291,11 @@ object AppUpdate {
             } else {
                 @Suppress("DEPRECATION") pm.getPackageInfo(ctx.packageName, flags)
             }
-        }.getOrNull() ?: return "无法读取当前应用签名，已拒绝安装"
+        }.getOrNull() ?: return L10n.get(R.string.settings_update_cannot_read_current_signature)
         val archiveCerts = signingCertDigests(archive)
         val currentCerts = signingCertDigests(current)
         if (archiveCerts.isEmpty() || currentCerts.isEmpty() || archiveCerts != currentCerts) {
-            return "安装包签名与当前应用不一致，已拒绝安装"
+            return L10n.get(R.string.settings_update_signature_mismatch)
         }
         return null
     }

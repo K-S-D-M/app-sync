@@ -106,14 +106,14 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
             .use { it.source.readUtf8() }
         if (!createOut.startsWith("Success")) throw IOException("Install failed: ${createOut.trim()}")
         val sessionId = Regex("""\[(\w+)]""").find(createOut)?.groupValues?.get(1)
-            ?: throw IOException("Install failed: 无法解析安装会话（$createOut）")
+            ?: throw IOException(L10n.get(R.string.devices_adb_install_session_parse_failed, createOut))
 
         var sent = 0L
         var lastEmit = 0L
         var writeError: String? = null
         for (apk in apks) {
             if (writeError != null) break
-            if (SyncCoordinator.isStopRequested()) { writeError = "已停止"; break }
+            if (SyncCoordinator.isStopRequested()) { writeError = L10n.get(R.string.sync_stopped); break }
             val resp = dadb.execCmd("package", "install-write", "-S", apk.length().toString(), sessionId, apk.name, "-")
                 .use { stream: AdbStream ->
                     // 分块写入并计数：每块 256KB，进度回调节流到约 200ms 一次
@@ -129,7 +129,7 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
                                 lastEmit = now
                                 emit(sent, TransferPhase.SENDING)
                             }
-                            if (SyncCoordinator.isStopRequested()) throw IOException("已停止发送")
+                            if (SyncCoordinator.isStopRequested()) throw IOException(L10n.get(R.string.devices_adb_stopped_sending))
                         }
                     }
                     stream.sink.flush()
@@ -227,7 +227,7 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         onProgress: (ByteProgress) -> Unit = {},
     ): List<File> =
         withContext(Dispatchers.IO) {
-            if (remotePaths.isEmpty()) throw IOException("对方设备上找不到该应用的 APK")
+            if (remotePaths.isEmpty()) throw IOException(L10n.get(R.string.devices_adb_peer_apk_not_found))
             localDir.mkdirs()
             val dadb = make(host, port, 8000, 180000)
             val conn = Closeable { runCatching { dadb.close() } }
@@ -258,7 +258,7 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
                     } finally {
                         polling.set(false)
                     }
-                    if (!local.exists() || local.length() == 0L) throw IOException("拉取失败：$rp")
+                    if (!local.exists() || local.length() == 0L) throw IOException(L10n.get(R.string.devices_adb_pull_failed, rp))
                     doneBytes += local.length()
                     onProgress(ByteProgress(doneBytes, totalBytes,
                         TransferPhase.SENDING, startedAt, System.currentTimeMillis()))

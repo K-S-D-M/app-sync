@@ -22,54 +22,54 @@ object InstallFailures {
             m.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", true) && m.contains("signatures do not match", true) ->
                 Info(
                     Kind.SIGNATURE_MISMATCH,
-                    "两机上的「同名应用」签名不一致",
-                    "对方手机上的该应用不是同一个来源签的（比如一方是官方商店包、另一方是重签版），Android 不允许覆盖安装。处理：卸载对方手机上的这个应用后再推送，或用同一个来源的包重装。",
+                    L10n.get(R.string.error_signature_mismatch_title),
+                    L10n.get(R.string.error_signature_mismatch_detail),
                 )
             m.contains("INSTALL_FAILED_VERSION_DOWNGRADE", true) ->
                 Info(
                     Kind.VERSION_DOWNGRADE,
-                    "对方手机上已装的版本更高",
-                    "对方版本比本机还新，不允许降级覆盖。处理：先在对方手机上更新本机这份，或在对方手机卸载后再装。",
+                    L10n.get(R.string.error_version_downgrade_title),
+                    L10n.get(R.string.error_version_downgrade_detail),
                 )
             m.contains("INSUFFICIENT_STORAGE", true) || m.contains("ENOSPC", true) ->
                 Info(
                     Kind.INSUFFICIENT_STORAGE,
-                    "对方手机存储空间不足",
-                    "清理对方手机存储后重试。",
+                    L10n.get(R.string.error_insufficient_storage_title),
+                    L10n.get(R.string.error_insufficient_storage_detail),
                 )
             m.contains("NO_MATCHING_ABIS", true) ->
                 Info(
                     Kind.NO_MATCHING_ABIS,
-                    "CPU 架构不兼容",
-                    "本机这份 APK 的 CPU 指令集对方不支持，无法安装。",
+                    L10n.get(R.string.error_no_matching_abis_title),
+                    L10n.get(R.string.error_no_matching_abis_detail),
                 )
             m.contains("INSTALL_FAILED_CONFLICTING_PROVIDER", true) || m.contains("SHARED_USER_INCOMPATIBLE", true) ->
                 Info(
                     Kind.PACKAGE_CONFLICT,
-                    "与对方手机上已有应用冲突",
-                    "对方已有应用占用了同一组共享 ID/Provider，需卸载对方的相关应用后重装。",
+                    L10n.get(R.string.error_package_conflict_title),
+                    L10n.get(R.string.error_package_conflict_detail),
                 )
             m.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", true) ->
                 Info(
                     Kind.UPDATE_INCOMPATIBLE_OTHER,
-                    "无法覆盖安装",
-                    "对方手机上已有同名应用，但不能被这份包覆盖（多为签名或共享数据不同）。处理：卸载对方应用后重装。",
+                    L10n.get(R.string.error_update_incompatible_title),
+                    L10n.get(R.string.error_update_incompatible_detail),
                 )
             m.contains("Broken pipe", true) || m.contains("Connection reset", true) ||
                 m.contains("timeout", true) || m.contains("EOFException", true) || m.contains("closed", true) ->
                 Info(
                     Kind.CONNECTION,
-                    "连接中断",
-                    "ADB 连接在安装过程中断开（可能是对方息屏/切到后台/端口断开）。处理：确认对方屏幕亮着并停在无线调试页，再重试。",
+                    L10n.get(R.string.error_connection_title),
+                    L10n.get(R.string.error_connection_detail),
                 )
             else ->
-                Info(Kind.OTHER, "安装失败", m.trim().ifBlank { "未知原因" })
+                Info(Kind.OTHER, L10n.get(R.string.sync_install_failed), m.trim().ifBlank { L10n.get(R.string.error_unknown_reason) })
         }
     }
 
     /** 生成给历史记录用的中文简短说明 */
     fun shortText(message: String?): String {
         val i = classify(message)
-        return if (i.detail.isBlank() || i.detail == "未知原因") i.title else "${i.title}：${i.detail.take(120)}"
+        return if (i.detail.isBlank() || i.detail == L10n.get(R.string.error_unknown_reason)) i.title else L10n.get(R.string.sync_label_message, i.title, i.detail.take(120))
     }
 }

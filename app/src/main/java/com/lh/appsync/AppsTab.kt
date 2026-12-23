@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,12 +72,12 @@ fun PendingInboxCard(vm: SyncViewModel) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (pending.isEmpty()) stringResource(R.string.apps_pending_inbox) else stringResource(R.string.apps_pending_count, pending.size),
+                    if (pending.isEmpty()) stringResource(R.string.pending_inbox) else pluralStringResource(R.plurals.pending_count, pending.size, pending.size),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { vm.refreshPending() }, enabled = !checking && !busy) {
-                    Text(if (checking) stringResource(R.string.apps_checking) else stringResource(R.string.apps_check_pending))
+                    Text(if (checking) stringResource(R.string.pending_checking) else stringResource(R.string.pending_check_pending))
                 }
                 if (pending.isNotEmpty()) {
                     Button(onClick = { vm.syncPending() }, enabled = !busy) { Text(stringResource(R.string.apps_sync_all_pending)) }
@@ -97,16 +98,16 @@ fun PendingInboxCard(vm: SyncViewModel) {
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    TextButton(onClick = { vm.excludePending(item.app.packageName) }) { Text(stringResource(R.string.apps_exclude)) }
+                    TextButton(onClick = { vm.excludePending(item.app.packageName) }) { Text(stringResource(R.string.pending_exclude)) }
                 }
             }
             if (pending.size > 5) {
-                Text(stringResource(R.string.apps_more_pending, pending.size - 5), style = MaterialTheme.typography.labelSmall,
+                Text(pluralStringResource(R.plurals.pending_more, pending.size - 5, pending.size - 5), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (excluded.isNotEmpty()) {
                 TextButton(onClick = { vm.clearPendingExcluded() }) {
-                    Text(stringResource(R.string.apps_excluded_clear, excluded.size))
+                    Text(stringResource(R.string.pending_excluded_clear, excluded.size))
                 }
             }
         }
@@ -134,7 +135,7 @@ fun AppsTab(vm: SyncViewModel) {
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, stringResource(R.string.apps_clear)) }
+                    IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, stringResource(R.string.common_clear)) }
                 }
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(50.dp),
@@ -150,7 +151,7 @@ fun AppsTab(vm: SyncViewModel) {
         SingleChoiceSegmentedButtonRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(38.dp),
         ) {
-            val labels = listOf(stringResource(R.string.apps_filter_third_party) to AppFilter.THIRD_PARTY, stringResource(R.string.apps_filter_system) to AppFilter.SYSTEM, stringResource(R.string.apps_filter_all) to AppFilter.ALL)
+            val labels = listOf(stringResource(R.string.apps_filter_third_party) to AppFilter.THIRD_PARTY, stringResource(R.string.apps_filter_system) to AppFilter.SYSTEM, stringResource(R.string.common_all) to AppFilter.ALL)
             labels.forEachIndexed { i, (label, f) ->
                 SegmentedButton(
                     selected = filter == f,
@@ -176,7 +177,7 @@ fun AppsTab(vm: SyncViewModel) {
                     )
                 }
                 if (selectedDeviceIds.isNotEmpty()) {
-                    TextButton(onClick = { vm.clearDeviceSelection() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.apps_filter_all)) }
+                    TextButton(onClick = { vm.clearDeviceSelection() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.common_all)) }
                 }
             }
         }
@@ -202,7 +203,7 @@ fun AppsTab(vm: SyncViewModel) {
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { vm.selectAll(filtered) }) { Text(stringResource(R.string.apps_select_all)) }
-            TextButton(onClick = { vm.clearSelection() }) { Text(stringResource(R.string.apps_clear)) }
+            TextButton(onClick = { vm.clearSelection() }) { Text(stringResource(R.string.common_clear)) }
             IconButton(onClick = { vm.refreshApps() }) { Icon(Icons.Default.Refresh, stringResource(R.string.apps_cd_refresh)) }
         }
 

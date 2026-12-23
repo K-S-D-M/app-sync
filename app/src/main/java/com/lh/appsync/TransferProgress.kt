@@ -36,11 +36,11 @@ data class ByteProgress(
         }
 
     fun describe(): String {
-        if (phase == TransferPhase.INSTALLING) return "已发送 ${formatBytes(totalBytes)}，对方安装中…"
+        if (phase == TransferPhase.INSTALLING) return L10n.get(R.string.sync_progress_sent_installing_on_peer, formatBytes(totalBytes))
         val sb = StringBuilder()
         sb.append("${formatBytes(sentBytes)} / ${formatBytes(totalBytes)} · $percent%")
         if (speedBps > 0) sb.append(" · ${formatBytes(speedBps)}/s")
-        if (etaSec > 0) sb.append(" · 剩约 ${formatEta(etaSec)}")
+        if (etaSec > 0) sb.append(" · " + L10n.get(R.string.sync_progress_eta_remaining, formatEta(etaSec)))
         return sb.toString()
     }
 
@@ -53,9 +53,9 @@ data class ByteProgress(
         }
 
         fun formatEta(sec: Long): String = when {
-            sec < 60 -> "$sec 秒"
-            sec < 3600 -> "${sec / 60} 分 ${sec % 60} 秒"
-            else -> "${sec / 3600} 小时 ${(sec % 3600) / 60} 分"
+            sec < 60 -> L10n.get(R.string.sync_progress_eta_seconds, sec)
+            sec < 3600 -> L10n.get(R.string.sync_progress_eta_minutes_seconds, sec / 60, sec % 60)
+            else -> L10n.get(R.string.sync_progress_eta_hours_minutes, sec / 3600, (sec % 3600) / 60)
         }
     }
 }
@@ -100,15 +100,15 @@ object Preflight {
         localSigner: String?,
         remote: RemoteInfo?,
     ): Result {
-        if (remote == null) return Result(Decision.PROCEED, "预检未取到对方信息，直接推送")
+        if (remote == null) return Result(Decision.PROCEED, L10n.get(R.string.sync_progress_preflight_no_peer_info))
         val warnings = mutableListOf<String>()
 
         val remoteVersion = remote.packages[packageName]
         if (remoteVersion != null && remoteVersion >= localVersionCode) {
             return Result(
                 Decision.SKIP_UP_TO_DATE,
-                if (remoteVersion == localVersionCode) "对方已是同版（$remoteVersion），跳过"
-                else "对方版本更高（$remoteVersion > $localVersionCode），跳过",
+                if (remoteVersion == localVersionCode) L10n.get(R.string.sync_progress_preflight_same_version, remoteVersion)
+                else L10n.get(R.string.sync_progress_preflight_peer_newer, remoteVersion, localVersionCode),
             )
         }
 
@@ -119,13 +119,13 @@ object Preflight {
         if (abiSplits.isNotEmpty() && remote.abiList.isNotEmpty() &&
             abiSplits.none { it in remote.abiList }
         ) {
-            return Result(Decision.SKIP_ABI, "对方不支持本机分包 ABI（${abiSplits.joinToString()}），跳过")
+            return Result(Decision.SKIP_ABI, L10n.get(R.string.sync_progress_preflight_abi_unsupported, abiSplits.joinToString()))
         }
 
         if (remote.freeBytes in 0 until (totalBytes * 12 / 10)) {
             return Result(
                 Decision.SKIP_SPACE,
-                "对方剩余空间不足（剩 ${ByteProgress.formatBytes(remote.freeBytes)}，需约 ${ByteProgress.formatBytes(totalBytes)}），跳过",
+                L10n.get(R.string.sync_progress_preflight_insufficient_space, ByteProgress.formatBytes(remote.freeBytes), ByteProgress.formatBytes(totalBytes)),
             )
         }
 
@@ -135,17 +135,17 @@ object Preflight {
         if (densitySplits.isNotEmpty() && remote.densityDpi > 0 &&
             densitySplits.none { kotlin.math.abs(it - remote.densityDpi) <= 80 }
         ) {
-            warnings.add("密度分包与对方屏幕密度（${remote.densityDpi}dpi）不完全匹配，可能装不上")
+            warnings.add(L10n.get(R.string.sync_progress_preflight_density_mismatch, remote.densityDpi))
         }
 
         val remoteSigner = remote.signers[packageName]
         if (!localSigner.isNullOrBlank() && !remoteSigner.isNullOrBlank() &&
             !localSigner.equals(remoteSigner, ignoreCase = true)
         ) {
-            warnings.add("对方已有同名应用但签名不同，安装会冲突（可卸载对方后重装）")
+            warnings.add(L10n.get(R.string.sync_progress_preflight_signer_mismatch))
         }
 
-        return Result(Decision.PROCEED, "预检通过", warnings)
+        return Result(Decision.PROCEED, L10n.get(R.string.sync_progress_preflight_passed), warnings)
     }
 
     /** 解析 `dumpsys package <pkg>` 里的签名摘要（尽力而为，格式因 ROM 而异） */

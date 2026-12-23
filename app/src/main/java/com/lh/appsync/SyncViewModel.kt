@@ -187,11 +187,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 deviceName = dev.name, rawMessage = rawMsg,
                 info = InstallFailures.classify(rawMsg).let {
                     if (it.kind == InstallFailures.Kind.OTHER)
-                        InstallFailures.Info(InstallFailures.Kind.OTHER, "拉取安装失败", rawMsg.ifBlank { "系统安装器返回失败" })
+                        InstallFailures.Info(InstallFailures.Kind.OTHER, L10n.get(R.string.sync_pull_install_failed_title), rawMsg.ifBlank { L10n.get(R.string.sync_installer_returned_failure) })
                     else it
                 },
             ))
-            SystemNotifier.notifyFailure(getApplication(), "拉取安装失败", ev.packageName, rawMsg)
+            SystemNotifier.notifyFailure(getApplication(), L10n.get(R.string.sync_pull_install_failed_title), ev.packageName, rawMsg)
         }
         viewModelScope.launch {
             // 安装完成后重新扫一次本机应用，拿到“刚装上的版本”，历史记录才准确
@@ -200,7 +200,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 scanner.scan(AppFilter.THIRD_PARTY).firstOrNull { it.packageName == ev.packageName }
             } ?: _apps.value.firstOrNull { it.packageName == ev.packageName }
             val label = local?.label ?: ev.packageName
-            val msg = if (ok) "从对方拉取安装成功" else InstallFailures.shortText(rawMsg).ifBlank { "安装失败（状态 ${ev.status}）" }
+            val msg = if (ok) L10n.get(R.string.sync_pull_install_success_history) else InstallFailures.shortText(rawMsg).ifBlank { L10n.get(R.string.sync_install_failed_status, ev.status) }
             val rec = SyncRecord(
                 id = UUID.randomUUID().toString(),
                 timestamp = System.currentTimeMillis(),
@@ -212,7 +212,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             store.appendHistory(listOf(rec))
             _history.value = store.loadHistory()
             _pendingExcluded.value = store.loadExcluded()
-            _toast.value = if (ok) "已从对方安装 $label" else "$label：$msg"
+            _toast.value = if (ok) L10n.get(R.string.sync_installed_from_peer, label) else L10n.get(R.string.sync_label_message, label, msg)
             if (ok) refreshApps(rescan = false)
 
             // 全部拉取结果都回来后，再刷新一次对比页
@@ -266,9 +266,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun addDeviceFromFound(f: LanScanner.FoundDevice) {
         viewModelScope.launch {
             val dup = _devices.value.any { it.host == f.ip && it.port == f.port }
-            if (dup) { _toast.value = "${f.ip} 已在列表中"; return@launch }
+            if (dup) { _toast.value = L10n.get(R.string.sync_device_already_in_list, f.ip); return@launch }
             // 名称优先级：已验证读到的销售名/型号 > 热点网关 > 默认 IP 名
-            val label = f.deviceName.ifBlank { if (f.isGateway) "热点主机 ${f.ip}" else "设备 ${f.ip}" }
+            val label = f.deviceName.ifBlank { if (f.isGateway) L10n.get(R.string.sync_hotspot_host_name, f.ip) else L10n.get(R.string.sync_device_name, f.ip) }
             val d = TargetDevice(
                 id = UUID.randomUUID().toString(),
                 name = label,
@@ -282,7 +282,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             )
             _devices.value = _devices.value + d
             store.saveDevices(_devices.value)
-            _toast.value = "已添加 ${label}"
+            _toast.value = L10n.get(R.string.sync_device_added, label)
         }
     }
 
@@ -293,12 +293,12 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             val existing = _devices.value.map { it.host to it.port }.toSet()
             val fresh = candidates.filterNot { (it.ip to it.port) in existing }
             if (fresh.isEmpty()) {
-                _toast.value = "没有可添加的新设备"
+                _toast.value = L10n.get(R.string.sync_no_new_devices_to_add)
                 return@launch
             }
             val now = System.currentTimeMillis()
             val added = fresh.map { f ->
-                val label = f.deviceName.ifBlank { if (f.isGateway) "热点主机 ${f.ip}" else "设备 ${f.ip}" }
+                val label = f.deviceName.ifBlank { if (f.isGateway) L10n.get(R.string.sync_hotspot_host_name, f.ip) else L10n.get(R.string.sync_device_name, f.ip) }
                 TargetDevice(
                     id = UUID.randomUUID().toString(),
                     name = label, host = f.ip, port = f.port,
@@ -308,7 +308,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             }
             _devices.value = _devices.value + added
             store.saveDevices(_devices.value)
-            _toast.value = "已添加 ${added.size} 台可用设备"
+            _toast.value = L10n.quantity(R.plurals.sync_available_devices_added, added.size)
         }
     }
 
@@ -316,11 +316,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun addGatewayDevice(gateway: String, port: Int = 5555) {
         viewModelScope.launch {
             val dup = _devices.value.any { it.host == gateway && it.port == port }
-            if (dup) { _toast.value = "${gateway} 已在列表中"; return@launch }
-            val d = TargetDevice(id = UUID.randomUUID().toString(), name = "热点主机 $gateway", host = gateway, port = port)
+            if (dup) { _toast.value = L10n.get(R.string.sync_device_already_in_list, gateway); return@launch }
+            val d = TargetDevice(id = UUID.randomUUID().toString(), name = L10n.get(R.string.sync_hotspot_host_name, gateway), host = gateway, port = port)
             _devices.value = _devices.value + d
             store.saveDevices(_devices.value)
-            _toast.value = "已添加热点主机 $gateway:$port"
+            _toast.value = L10n.get(R.string.sync_hotspot_host_added, gateway, port)
         }
     }
 
@@ -331,7 +331,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 if (it.id == id) it.copy(name = name.trim(), host = host.trim(), port = port) else it
             }
             store.saveDevices(_devices.value)
-            _toast.value = "已更新设备信息"
+            _toast.value = L10n.get(R.string.sync_device_info_updated)
         }
     }
 
@@ -361,7 +361,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 val market = info.marketName.trim()
                 _devices.value = _devices.value.map {
                     if (it.id == id) {
-                        val autoName = it.name.isBlank() || it.name == "设备 ${it.host}" ||
+                        val autoName = it.name.isBlank() || it.name == "设备 ${it.host}" || it.name == L10n.get(R.string.sync_device_name, it.host) ||
                             it.name == it.model || it.name.startsWith("${it.model} (") || it.name == it.marketName
                         it.copy(
                             name = if (market.isNotBlank() && autoName) market else it.name,
@@ -374,14 +374,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 store.saveDevices(_devices.value)
                 AppLogger.i("Connect", "测试连接成功：${d.name} ${d.host}:${d.port} → ${market.ifBlank { info.model }} (Android ${info.androidVersion})")
-                _toast.value = "已连接 ${market.ifBlank { info.model }}（Android ${info.androidVersion}）"
+                _toast.value = L10n.get(R.string.sync_connected_device, market.ifBlank { info.model }, info.androidVersion)
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
                 AppLogger.w("Connect", "测试连接失败：${d.name} ${d.host}:${d.port} → $msg")
                 // 无线调试端口变化时用 mDNS + 稳定身份自动找回新端口
                 val recovered = tryRecoverDevice(d)
                 if (recovered != null) {
-                    _toast.value = "已自动找回 ${recovered.name} 的新端口 ${recovered.host}:${recovered.port}"
+                    _toast.value = L10n.get(R.string.sync_device_port_recovered, recovered.name, recovered.host, recovered.port)
                 } else {
                     _guide.value = ConnectGuide(d.host, d.port, msg.trim().take(200))
                 }
@@ -416,8 +416,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: Exception) {
-                _compareHint.value = "对比失败：${e.message ?: e.javaClass.simpleName}"
-                _guide.value = ConnectGuide(device.host, device.port, (e.message ?: "连接失败").take(200))
+                _compareHint.value = L10n.get(R.string.sync_compare_failed, e.message ?: e.javaClass.simpleName)
+                _guide.value = ConnectGuide(device.host, device.port, (e.message ?: L10n.get(R.string.sync_connection_failed)).take(200))
             } finally {
                 _comparing.value = false
             }
@@ -457,22 +457,22 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun syncFromCompare() {
         val device = _compareDevice.value ?: return
         val pkgs = _compareSelected.value
-        if (pkgs.isEmpty()) { _toast.value = "请先勾选项目"; return }
-        if (_busy.value) { _toast.value = "正在同步中，请稍候"; return }
+        if (pkgs.isEmpty()) { _toast.value = L10n.get(R.string.sync_select_items_first); return }
+        if (_busy.value) { _toast.value = L10n.get(R.string.sync_sync_in_progress_wait); return }
 
         val items = _compareItems.value
         val pushPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL) } }
         val pullPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) } }
         val localMap = compareLocalApps.ifEmpty { _apps.value.associateBy { it.packageName } }
         val targets = pushPkgs.mapNotNull { localMap[it] }
-        if (targets.isEmpty() && pullPkgs.isEmpty()) { _toast.value = "选中的项不可同步"; return }
+        if (targets.isEmpty() && pullPkgs.isEmpty()) { _toast.value = L10n.get(R.string.sync_selected_items_not_syncable); return }
 
         val app = getApplication<Application>()
         syncJob = viewModelScope.launch {
             _busy.value = true
             _stopping.value = false
             engine.clearStop()
-            SyncService.start(app, "准备同步…")
+            SyncService.start(app, L10n.get(R.string.sync_preparing_sync))
             try {
                 if (targets.isNotEmpty()) {
                     _progress.value = SyncEngine.Progress(appTotal = targets.size, deviceTotal = 1)
@@ -488,25 +488,25 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _pendingExcluded.value = store.loadExcluded()
                     val ok = records.count { it.success }
                     _toast.value = when {
-                        engine.isStopRequested() -> "已停止：已完成 $ok / ${records.size}"
-                        pullPkgs.isEmpty() -> "同步完成：成功 $ok / ${records.size}"
-                        else -> "已推送：成功 $ok / ${records.size}，接着拉取 ${pullPkgs.size} 项…"
+                        engine.isStopRequested() -> L10n.get(R.string.sync_stopped_completed, ok, records.size)
+                        pullPkgs.isEmpty() -> L10n.get(R.string.sync_sync_complete, ok, records.size)
+                        else -> L10n.get(R.string.sync_pushed_then_pull, ok, records.size, pullPkgs.size)
                     }
                 }
                 _progress.value = null
                 if (engine.isStopRequested()) {
                     // 停止后不再开始新的拉取
                 } else if (pullPkgs.isNotEmpty()) {
-                    SyncService.update(app, "拉取 ${pullPkgs.size} 项，等待系统安装确认…")
+                    SyncService.update(app, L10n.quantity(R.plurals.sync_pull_waiting_install_confirm, pullPkgs.size))
                     pullFromDevice(device, pullPkgs)
                 } else {
                     openCompare(device)
                 }
             } catch (e: CancellationException) {
-                _toast.value = "已停止同步（未完成的项不再推送）"
+                _toast.value = L10n.get(R.string.sync_sync_stopped_unfinished)
                 throw e
             } catch (e: Exception) {
-                _toast.value = "同步出错：${e.message ?: e.javaClass.simpleName}"
+                _toast.value = L10n.get(R.string.sync_sync_error, e.message ?: e.javaClass.simpleName)
             } finally {
                 SyncService.stop(app)
                 _busy.value = false
@@ -527,14 +527,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val paths = adb.remoteApkPaths(device.host, device.port, pkg)
                 if (paths.isEmpty()) {
-                    _toast.value = "对方设备找不到 ${pkg} 的 APK"
+                    _toast.value = L10n.get(R.string.sync_peer_apk_not_found, pkg)
                     return@forEach
                 }
                 val dir = java.io.File(ctx.cacheDir, "pull/${pkg.replace('/', '_')}")
                 dir.deleteRecursively()
                 val files = adb.pullApks(device.host, device.port, paths, dir) { bytes ->
-                    _pullProgress.value = "拉取 $pkg：${bytes.describe()}"
-                    SyncService.update(ctx, "拉取 $pkg：${bytes.describe()}")
+                    _pullProgress.value = L10n.get(R.string.sync_pull_progress, pkg, bytes.describe())
+                    SyncService.update(ctx, L10n.get(R.string.sync_pull_progress, pkg, bytes.describe()))
                 }
                 _pullProgress.value = null
                 LocalInstaller.install(ctx, pkg, files)
@@ -545,14 +545,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 val msg = e.message ?: e.javaClass.simpleName
                 showFailureNotice(SyncEngine.FailureNotice(
                     appLabel = pkg, packageName = pkg, deviceId = device.id, deviceName = device.name,
-                    rawMessage = msg, info = InstallFailures.Info(InstallFailures.Kind.CONNECTION, "拉取失败", msg.take(160)),
+                    rawMessage = msg, info = InstallFailures.Info(InstallFailures.Kind.CONNECTION, L10n.get(R.string.sync_pull_failed_title), msg.take(160)),
                 ))
-                SystemNotifier.notifyFailure(ctx, "拉取失败", "$pkg ← ${device.name}", msg.take(160))
+                SystemNotifier.notifyFailure(ctx, L10n.get(R.string.sync_pull_failed_title), "$pkg ← ${device.name}", msg.take(160))
             }
         }
         pendingPullResults = submitted
         if (submitted > 0) {
-            _toast.value = "已提交系统安装 $submitted 项，请在弹窗中点「安装」"
+            _toast.value = L10n.quantity(R.plurals.sync_submitted_for_install, submitted)
         }
     }
 
@@ -600,11 +600,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 _netInfo.value = LanScanner.inspect(app)
                 when {
                     scanned.isEmpty() && bypassVpn ->
-                        _toast.value = "绕过扫描没有结果：可能代理拦截了局域网流量，建议关闭代理/VPN 后再扫描"
+                        _toast.value = L10n.get(R.string.sync_bypass_scan_no_results)
                     scanned.isEmpty() && info.wifiIp == null ->
-                        _toast.value = "未连接 WiFi / 热点（当前是移动数据），请先连上对方手机热点再扫描"
+                        _toast.value = L10n.get(R.string.sync_no_wifi_connected)
                     scanned.isEmpty() ->
-                        _toast.value = "没找到，检查端口是否正确（已扫 ${ports.joinToString(",")}）"
+                        _toast.value = L10n.get(R.string.sync_scan_not_found, ports.joinToString(","))
                 }
                 AppLogger.i("Scan", "局域网扫描完成：发现 ${scanned.size} 个候选（端口 ${ports.joinToString(",")}）")
                 // 扫到候选后，逐个做 ADB 实际连接验证，标出真正可用的设备
@@ -646,7 +646,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                                 adbOk = ok,
                                 deviceName = info?.marketName?.trim().orEmpty()
                                     .ifBlank { info?.model?.trim().orEmpty() }
-                                    .ifBlank { if (it.isGateway) "热点主机 ${it.ip}" else "" },
+                                    .ifBlank { if (it.isGateway) L10n.get(R.string.sync_hotspot_host_name, it.ip) else "" },
                                 model = info?.model?.trim().orEmpty(),
                                 marketName = info?.marketName?.trim().orEmpty(),
                                 androidVersion = info?.androidVersion?.trim().orEmpty(),
@@ -678,17 +678,17 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     /** 更新前台服务通知上的进度文字 */
     private fun updateProgressNotification(app: Application, p: SyncEngine.Progress) {
         if (p.finished || p.currentApp.isBlank()) return
-        val dev = p.currentDevice.ifBlank { "准备中" }
+        val dev = p.currentDevice.ifBlank { L10n.get(R.string.sync_preparing) }
         val bytesText = p.bytes?.let { " · ${it.describe()}" } ?: ""
-        SyncService.update(app, "${p.currentApp} → $dev（${p.appIndex + 1}/${p.appTotal}）$bytesText")
+        SyncService.update(app, L10n.get(R.string.sync_progress_notification, p.currentApp, dev, p.appIndex + 1, p.appTotal, bytesText))
     }
 
     fun startSync() {
         val targets = _apps.value.filter { it.packageName in _selected.value }
         val devices = targetDevices()
-        if (targets.isEmpty()) { _toast.value = "请先选择要同步的应用"; return }
-        if (devices.isEmpty()) { _toast.value = if (_devices.value.isEmpty()) "请先添加目标设备" else "未选择目标设备"; return }
-        if (_busy.value) { _toast.value = "正在同步中，请稍候"; return }
+        if (targets.isEmpty()) { _toast.value = L10n.get(R.string.sync_select_apps_first); return }
+        if (devices.isEmpty()) { _toast.value = if (_devices.value.isEmpty()) L10n.get(R.string.sync_add_target_device_first) else L10n.get(R.string.sync_no_target_device_selected); return }
+        if (_busy.value) { _toast.value = L10n.get(R.string.sync_sync_in_progress_wait); return }
 
         val app = getApplication<Application>()
         syncJob = viewModelScope.launch {
@@ -696,7 +696,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _stopping.value = false
             engine.clearStop()
             _progress.value = SyncEngine.Progress(appTotal = targets.size, deviceTotal = devices.size)
-            SyncService.start(app, "准备同步 ${targets.size} 个应用到 ${devices.size} 台设备…")
+            SyncService.start(app, L10n.get(R.string.sync_preparing_sync_apps_to_devices, targets.size, devices.size))
             try {
                 val records = engine.sync(targets, devices, onProgress = { p ->
                     _progress.value = p
@@ -710,14 +710,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _pendingExcluded.value = store.loadExcluded()
                 val ok = records.count { it.success }
                 _toast.value = if (engine.isStopRequested())
-                    "已停止同步：已完成 ${records.size} 项（成功 $ok），其余未推送"
+                    L10n.get(R.string.sync_sync_stopped_completed_items, records.size, ok)
                 else
-                    "同步完成：成功 $ok / ${records.size}"
+                    L10n.get(R.string.sync_sync_complete, ok, records.size)
             } catch (e: CancellationException) {
-                _toast.value = "已停止同步（未完成的项不再推送）"
+                _toast.value = L10n.get(R.string.sync_sync_stopped_unfinished)
                 throw e
             } catch (e: Exception) {
-                _toast.value = "同步出错：${e.message ?: e.javaClass.simpleName}"
+                _toast.value = L10n.get(R.string.sync_sync_error, e.message ?: e.javaClass.simpleName)
             } finally {
                 SyncService.stop(app)
                 _busy.value = false
@@ -738,14 +738,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         if (_stopping.value) return
         engine.requestStop()
         _stopping.value = true
-        _toast.value = "正在停止：正在中断当前传输…"
+        _toast.value = L10n.get(R.string.apps_stopping_transfer)
     }
 
     /** 签名冲突处理：卸载对方设备上的同名包，再立即重装本机这份 APK */
     fun resolveConflictAndInstall(f: SyncEngine.FailureNotice) {
         val device = _devices.value.firstOrNull { it.id == f.deviceId } ?: run {
             dismissFailureNotice()
-            _toast.value = "设备已不存在"; return
+            _toast.value = L10n.get(R.string.sync_device_no_longer_exists); return
         }
         viewModelScope.launch {
             _busy.value = true
@@ -756,14 +756,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     adb.uninstall(device.host, device.port, f.packageName)
                 }
                 AppLogger.i("Conflict", "已卸载对方 ${f.appLabel} → ${device.name}，开始重装")
-                _toast.value = "已卸载对方 ${f.appLabel}，正在重装…"
+                _toast.value = L10n.get(R.string.sync_peer_app_uninstalled_reinstalling, f.appLabel)
                 // 不能只在当前筛选后的 _apps 里找（用户可能切到了“系统”页签），找不到就单独扫一次第三方应用
                 val app = _apps.value.firstOrNull { it.packageName == f.packageName }
                     ?: withContext(Dispatchers.IO) {
                         scanner.scan(AppFilter.THIRD_PARTY).firstOrNull { it.packageName == f.packageName }
                     }
                 if (app == null) {
-                    _toast.value = "已卸载对方 ${f.appLabel}（本机列表找不到该应用，请手动重推）"
+                    _toast.value = L10n.get(R.string.sync_peer_app_uninstalled_not_found_locally, f.appLabel)
                     return@launch
                 }
                 val ok = withContext(Dispatchers.IO) {
@@ -787,7 +787,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     "Conflict",
                     "重装 ${app.label} → ${device.name}：" + if (ok) "成功" else "失败",
                 )
-                val msg = if (ok) "已卸载对方旧包并重装 ${app.label} 成功" else "已卸载对方旧包，但重装 ${app.label} 失败，请重试"
+                val msg = if (ok) L10n.get(R.string.sync_reinstall_success_history, app.label) else L10n.get(R.string.sync_reinstall_failed_history, app.label)
                 val rec = SyncRecord(
                     id = UUID.randomUUID().toString(),
                     timestamp = System.currentTimeMillis(),
@@ -804,10 +804,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 if (ok) {
                     if (_compareDevice.value?.id == device.id) openCompare(device)
                 } else {
-                    showFailureNotice(f.copy(rawMessage = "卸载旧包后重装失败"))
+                    showFailureNotice(f.copy(rawMessage = L10n.get(R.string.sync_reinstall_after_uninstall_failed)))
                 }
             } catch (e: Exception) {
-                _toast.value = "卸载失败：${e.message ?: e.javaClass.simpleName}"
+                _toast.value = L10n.get(R.string.sync_uninstall_failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 _busy.value = false
             }
@@ -826,17 +826,17 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _qrScanning.value = false
         val payload = WirelessDebugQr.parse(raw)
         if (payload == null) {
-            _pairMessage.value = "不是 ADB 无线调试配对码\n（内容应为 WIFI:T:ADB;S:...;P:...;;）"
+            _pairMessage.value = L10n.get(R.string.sync_not_pairing_qr)
             return
         }
         _pairing.value = true
-        _pairMessage.value = "正在配对 ${payload.serviceName}…"
+        _pairMessage.value = L10n.get(R.string.sync_pairing_with, payload.serviceName)
         viewModelScope.launch {
             try {
                 val ctx = getApplication<Application>()
                 val svc = AdbMdns.findPairing(ctx, payload.serviceName, 20000)
                 if (svc == null) {
-                    _pairMessage.value = "找不到配对服务（mDNS）：\n确认对方停在「使用配对码配对设备」页面，且两台在同一 WiFi"
+                    _pairMessage.value = L10n.get(R.string.sync_pairing_service_not_found)
                     return@launch
                 }
                 val result = withContext(Dispatchers.IO) {
@@ -848,14 +848,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 // 配对成功：找 _adb-tls-connect 端口（随机高位端口），等久一点让它广播出来
-                _pairMessage.value = "配对成功，正在查找连接端口…"
+                _pairMessage.value = L10n.get(R.string.sync_paired_finding_connect_port)
                 val conn = AdbMdns.findConnect(ctx, 15000)
                 if (conn == null) {
                     // 以前这里会悄悄退回 5555，Android 11+ 基本必败，还让人以为是别的问题
-                    _pairMessage.value = "配对成功，但没发现连接端口（_adb-tls-connect）。\n请确认对方仍停留在「无线调试」页面并保持亮屏，然后重新扫码；或用「扫描」查找端口后手动添加。"
+                    _pairMessage.value = L10n.get(R.string.sync_paired_no_connect_port)
                     return@launch
                 }
-                _pairMessage.value = "配对成功，正在连接 ${conn.host}:${conn.port}…"
+                _pairMessage.value = L10n.get(R.string.sync_paired_connecting, conn.host, conn.port)
 
                 val host = conn.host
                 val port = conn.port
@@ -868,15 +868,15 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     market = info.marketName
                     androidVer = info.androidVersion
                 } catch (e: Exception) {
-                    _pairMessage.value = "配对成功，但连接失败：${e.message ?: e.javaClass.simpleName}\n端口可能已变化，请重新扫码配对。"
+                    _pairMessage.value = L10n.get(R.string.sync_paired_connect_failed, e.message ?: e.javaClass.simpleName)
                     return@launch
                 }
 
                 val shown = market.ifBlank { model }
-                addDevice("${shown.ifBlank { "设备" }} ($host:$port)", host, port)
-                _pairMessage.value = "配对成功：${shown.ifBlank { host }}（Android $androidVer）"
+                addDevice("${shown.ifBlank { L10n.get(R.string.sync_device_fallback_name) }} ($host:$port)", host, port)
+                _pairMessage.value = L10n.get(R.string.sync_paired_success, shown.ifBlank { host }, androidVer)
             } catch (e: Exception) {
-                _pairMessage.value = "配对失败：${e.message ?: e.javaClass.simpleName}"
+                _pairMessage.value = L10n.get(R.string.sync_pairing_failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 _pairing.value = false
             }
@@ -907,7 +907,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 _failureNotice.value = null
                 _reinstallCountdown.value = 0
                 AppLogger.i("Conflict", "超时未确认，跳过重装 ${f.appLabel} → ${f.deviceName}（对方旧包未改动）")
-                _toast.value = "超时未确认，已跳过重装 ${f.appLabel}（对方旧包未改动）"
+                _toast.value = L10n.get(R.string.sync_reinstall_skipped_timeout, f.appLabel)
             }
         }
     }
@@ -950,9 +950,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 val failed = remotes.count { it.second == null }
                 AppLogger.i("Pending", "待同步检查：${items.size} 个应用待同步" +
                     if (failed > 0) "（$failed 台设备连不上，未计入）" else "")
-                if (failed > 0) _toast.value = "待同步 ${items.size} 项（$failed 台设备连不上，未计入）"
+                if (failed > 0) _toast.value = L10n.get(R.string.pending_with_unreachable, items.size, failed)
             } catch (e: Exception) {
-                _toast.value = "待同步检查失败：${e.message ?: e.javaClass.simpleName}"
+                _toast.value = L10n.get(R.string.pending_check_failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 _pendingChecking.value = false
             }
@@ -965,7 +965,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _pendingExcluded.value = next
             store.saveExcluded(next)
             _pending.value = _pending.value.filterNot { it.app.packageName == pkg }
-            _toast.value = "已排除该应用（待同步不再提示）"
+            _toast.value = L10n.get(R.string.pending_app_excluded)
         }
     }
 
@@ -973,7 +973,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _pendingExcluded.value = emptySet()
             store.saveExcluded(emptySet())
-            _toast.value = "已清空排除名单"
+            _toast.value = L10n.get(R.string.pending_exclusions_cleared)
             refreshPending()
         }
     }
@@ -981,8 +981,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     /** 一键只推待同步里更新的（每台设备只推它缺的/旧的） */
     fun syncPending() {
         val items = _pending.value
-        if (items.isEmpty()) { _toast.value = "没有待同步项，先点「检查待同步」"; return }
-        if (_busy.value) { _toast.value = "正在同步中，请稍候"; return }
+        if (items.isEmpty()) { _toast.value = L10n.get(R.string.sync_no_pending_items); return }
+        if (_busy.value) { _toast.value = L10n.get(R.string.sync_sync_in_progress_wait); return }
         val apps = items.map { it.app }
         val devices = items.flatMap { it.targets.map { t -> t.device } }.distinctBy { it.id }
         val deviceApps = devices.associate { d ->
@@ -995,7 +995,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _stopping.value = false
             engine.clearStop()
             _progress.value = SyncEngine.Progress(appTotal = apps.size, deviceTotal = devices.size)
-            SyncService.start(app, "待同步 ${apps.size} 个应用…")
+            SyncService.start(app, L10n.get(R.string.pending_sync_preparing, apps.size))
             try {
                 val records = engine.sync(apps, devices, deviceApps = deviceApps, onProgress = { p ->
                     _progress.value = p
@@ -1008,14 +1008,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 _history.value = store.loadHistory()
                 val ok = records.count { it.success }
                 _toast.value = if (engine.isStopRequested())
-                    "已停止：已完成 ${records.size} 项（成功 $ok）"
-                else "待同步完成：成功 $ok / ${records.size}"
+                    L10n.get(R.string.sync_stopped_completed_items, records.size, ok)
+                else L10n.get(R.string.pending_sync_complete, ok, records.size)
                 refreshPending()
             } catch (e: CancellationException) {
-                _toast.value = "已停止同步"
+                _toast.value = L10n.get(R.string.sync_sync_stopped)
                 throw e
             } catch (e: Exception) {
-                _toast.value = "同步出错：${e.message ?: e.javaClass.simpleName}"
+                _toast.value = L10n.get(R.string.sync_sync_error, e.message ?: e.javaClass.simpleName)
             } finally {
                 SyncService.stop(app)
                 _busy.value = false
@@ -1034,7 +1034,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun tryRecoverDevice(d: TargetDevice): TargetDevice? {
         if (d.androidId.isBlank() && d.serial.isBlank()) return null
         val ctx = getApplication<Application>()
-        _toast.value = "连接失败，正在用 mDNS 查找 ${d.name} 的新端口…"
+        _toast.value = L10n.get(R.string.sync_recovering_device_port, d.name)
         val services = runCatching { AdbMdns.findConnectAll(ctx, 8000) }.getOrDefault(emptyList())
         for (svc in services) {
             if (svc.host == d.host && svc.port == d.port) continue

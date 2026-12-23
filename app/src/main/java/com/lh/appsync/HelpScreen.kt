@@ -24,7 +24,7 @@ fun HelpScreen(onBack: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.help_title), fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.tab_cd_help), fontWeight = FontWeight.SemiBold) },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
@@ -32,7 +32,7 @@ fun HelpScreen(onBack: () -> Unit) {
                     navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.help_back)) }
+                    IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.common_back)) }
                 },
             )
             Column(
@@ -40,63 +40,63 @@ fun HelpScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 GuideSection(
-                    title = stringResource(R.string.help_home_title),
+                    title = stringResource(R.string.settings_help_home_title),
                     items = listOf(
-                        stringResource(R.string.help_home_search),
-                        stringResource(R.string.help_home_select),
-                        stringResource(R.string.help_home_send_to),
-                        stringResource(R.string.help_home_start_button),
+                        stringResource(R.string.settings_help_home_search),
+                        stringResource(R.string.settings_help_home_select),
+                        stringResource(R.string.settings_help_home_send_to),
+                        stringResource(R.string.settings_help_home_start_button),
                     ),
                 )
                 GuideSection(
-                    title = stringResource(R.string.help_devices_title),
+                    title = stringResource(R.string.settings_help_devices_title),
                     items = listOf(
-                        stringResource(R.string.help_devices_requirements),
-                        stringResource(R.string.help_devices_scan),
-                        stringResource(R.string.help_devices_hotspot_gateway),
-                        stringResource(R.string.help_devices_vpn_warning),
-                        stringResource(R.string.help_devices_qr_pairing),
-                        stringResource(R.string.help_devices_manual_add),
-                        stringResource(R.string.help_devices_edit),
-                        stringResource(R.string.help_devices_test_connection),
-                        stringResource(R.string.help_devices_compare),
+                        stringResource(R.string.settings_help_devices_requirements),
+                        stringResource(R.string.settings_help_devices_scan),
+                        stringResource(R.string.settings_help_devices_hotspot_gateway),
+                        stringResource(R.string.settings_help_devices_vpn_warning),
+                        stringResource(R.string.settings_help_devices_qr_pairing),
+                        stringResource(R.string.settings_help_devices_manual_add),
+                        stringResource(R.string.settings_help_devices_edit),
+                        stringResource(R.string.settings_help_devices_test_connection),
+                        stringResource(R.string.settings_help_devices_compare),
                     ),
                 )
                 GuideSection(
-                    title = stringResource(R.string.help_multi_push_title),
+                    title = stringResource(R.string.settings_help_multi_push_title),
                     items = listOf(
-                        stringResource(R.string.help_multi_push_select),
-                        stringResource(R.string.help_multi_push_flow),
-                        stringResource(R.string.help_multi_push_failure),
-                        stringResource(R.string.help_multi_push_progress),
+                        stringResource(R.string.settings_help_multi_push_select),
+                        stringResource(R.string.settings_help_multi_push_flow),
+                        stringResource(R.string.settings_help_multi_push_failure),
+                        stringResource(R.string.settings_help_multi_push_progress),
                     ),
                 )
                 GuideSection(
-                    title = stringResource(R.string.help_compare_title),
+                    title = stringResource(R.string.settings_help_compare_title),
                     items = listOf(
-                        stringResource(R.string.help_compare_intro),
-                        stringResource(R.string.help_compare_search),
-                        stringResource(R.string.help_compare_chips),
-                        stringResource(R.string.help_compare_reorder),
-                        stringResource(R.string.help_compare_direction),
-                        stringResource(R.string.help_compare_mixed),
+                        stringResource(R.string.settings_help_compare_intro),
+                        stringResource(R.string.settings_help_compare_search),
+                        stringResource(R.string.settings_help_compare_chips),
+                        stringResource(R.string.settings_help_compare_reorder),
+                        stringResource(R.string.settings_help_compare_direction),
+                        stringResource(R.string.settings_help_compare_mixed),
                     ),
                 )
                 GuideSection(
-                    title = stringResource(R.string.help_failures_title),
+                    title = stringResource(R.string.settings_help_failures_title),
                     items = listOf(
-                        stringResource(R.string.help_failures_reasons),
-                        stringResource(R.string.help_failures_signature, SyncViewModel.REINSTALL_CONFIRM_TIMEOUT_SEC),
-                        stringResource(R.string.help_failures_retry),
+                        stringResource(R.string.settings_help_failures_reasons),
+                        stringResource(R.string.settings_help_failures_signature, SyncViewModel.REINSTALL_CONFIRM_TIMEOUT_SEC),
+                        stringResource(R.string.settings_help_failures_retry),
                     ),
                 )
                 GuideSection(
-                    title = stringResource(R.string.help_history_settings_title),
+                    title = stringResource(R.string.settings_help_history_settings_title),
                     items = listOf(
-                        stringResource(R.string.help_history_records),
-                        stringResource(R.string.help_settings_theme),
-                        stringResource(R.string.help_settings_about_update),
-                        stringResource(R.string.help_settings_logs_agent),
+                        stringResource(R.string.settings_help_history_records),
+                        stringResource(R.string.settings_help_settings_theme),
+                        stringResource(R.string.settings_help_settings_about_update),
+                        stringResource(R.string.settings_help_settings_logs_agent),
                     ),
                 )
                 Spacer(Modifier.height(24.dp))

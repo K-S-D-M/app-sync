@@ -64,7 +64,7 @@ class SyncEngine(
         onProgress: (Progress) -> Unit = {},
         onFailure: (FailureNotice) -> Unit = {},
     ): List<SyncRecord> = withContext(Dispatchers.IO) {
-        if (!SyncCoordinator.tryStart()) throw IllegalStateException("已有同步任务在进行中（UI 或 Agent）")
+        if (!SyncCoordinator.tryStart()) throw IllegalStateException(L10n.get(R.string.sync_sync_already_running))
         try {
             syncLocked(apps, devices, deviceApps, onProgress, onFailure)
         } finally {
@@ -143,7 +143,7 @@ class SyncEngine(
                 ApkExtractor.extract(context, app.packageName)
             } catch (e: Exception) {
                 toInstall.forEach { d ->
-                    val msg = "提取 APK 失败: ${e.message ?: e.javaClass.simpleName}"
+                    val msg = L10n.get(R.string.sync_extract_apk_failed, e.message ?: e.javaClass.simpleName)
                     setStatus(app.packageName, DeviceInstallStatus(d.id, InstallState.FAILED, msg))
                     records.add(record(app, d, false, msg))
                 }
@@ -168,13 +168,13 @@ class SyncEngine(
                                     ok = installWithRetry(device, extracted.apkFiles) { bytes ->
                                         emitBytes(ai, app, device, bytes)
                                     }
-                                    msg = if (ok) "安装成功" else "安装失败"
+                                    msg = if (ok) L10n.get(R.string.sync_install_success) else L10n.get(R.string.sync_install_failed)
                                 } catch (e: IOException) {
-                                    raw = e.message ?: "安装失败"
-                                    msg = if (stopRequested) "已停止" else InstallFailures.shortText(raw)
+                                    raw = e.message ?: L10n.get(R.string.sync_install_failed)
+                                    msg = if (stopRequested) L10n.get(R.string.sync_stopped) else InstallFailures.shortText(raw)
                                 } catch (e: Exception) {
                                     raw = e.message ?: e.javaClass.simpleName
-                                    msg = if (stopRequested) "已停止" else "连接失败：$raw"
+                                    msg = if (stopRequested) L10n.get(R.string.sync_stopped) else L10n.get(R.string.sync_connection_failed_detail, raw)
                                 }
                                 if (!ok && !stopRequested) {
                                     val info = InstallFailures.classify(raw)
@@ -232,7 +232,7 @@ class SyncEngine(
                 }
             }
         }
-        throw last ?: IOException("安装失败")
+        throw last ?: IOException(L10n.get(R.string.sync_install_failed))
     }
 
     private fun record(app: AppEntry, device: TargetDevice, ok: Boolean, msg: String) = SyncRecord(

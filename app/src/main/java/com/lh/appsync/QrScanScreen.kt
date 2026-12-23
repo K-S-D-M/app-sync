@@ -55,14 +55,14 @@ fun QrScanScreen(onScanned: (String) -> Unit, onBack: () -> Unit) {
         if (hasPerm) {
             CameraPreview(onScanned)
         } else {
-            Text(stringResource(R.string.qr_camera_permission_required), Modifier.align(Alignment.Center))
+            Text(stringResource(R.string.devices_qr_camera_permission_required), Modifier.align(Alignment.Center))
         }
         Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)).padding(12.dp).align(Alignment.TopCenter),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.qr_back), tint = MaterialTheme.colorScheme.onSurface) }
-            Text(stringResource(R.string.qr_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.common_back), tint = MaterialTheme.colorScheme.onSurface) }
+            Text(stringResource(R.string.devices_qr_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

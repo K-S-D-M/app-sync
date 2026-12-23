@@ -121,13 +121,13 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     if (f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
                         // 明确提醒数据会被清空：卸载对方应用 = 该应用在对方手机上的数据全部删除
                         Text(
-                            stringResource(R.string.main_uninstall_peer_warning),
+                            stringResource(R.string.sync_uninstall_peer_warning),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                         if (reinstallCountdown > 0) {
                             Text(
-                                stringResource(R.string.main_reinstall_countdown, reinstallCountdown),
+                                stringResource(R.string.sync_reinstall_countdown, reinstallCountdown),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -135,7 +135,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     }
                     if (f.rawMessage.isNotBlank()) {
                         Text(
-                            stringResource(R.string.main_raw_error, f.rawMessage.trim().take(180)),
+                            stringResource(R.string.sync_raw_error, f.rawMessage.trim().take(180)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -149,9 +149,9 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                             onClick = { vm.resolveConflictAndInstall(f) },
                             enabled = !busyGlobal,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                        ) { Text(stringResource(R.string.main_uninstall_peer_reinstall)) }
+                        ) { Text(stringResource(R.string.sync_uninstall_peer_reinstall)) }
                     }
-                    TextButton(onClick = { vm.dismissFailureNotice() }) { Text(stringResource(R.string.main_got_it)) }
+                    TextButton(onClick = { vm.dismissFailureNotice() }) { Text(stringResource(R.string.common_got_it)) }
                 }
             },
         )
@@ -159,7 +159,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
     pairMessage?.let { msg ->
         AlertDialog(
             onDismissRequest = { vm.dismissPairMessage() },
-            title = { Text(if (pairing) stringResource(R.string.main_pairing) else stringResource(R.string.main_pairing_result)) },
+            title = { Text(if (pairing) stringResource(R.string.sync_pairing) else stringResource(R.string.sync_pairing_result)) },
             text = {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     if (pairing) {
@@ -169,7 +169,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     Text(msg)
                 }
             },
-            confirmButton = { TextButton(onClick = { vm.dismissPairMessage() }) { Text(stringResource(R.string.main_ok)) } },
+            confirmButton = { TextButton(onClick = { vm.dismissPairMessage() }) { Text(stringResource(R.string.sync_ok)) } },
         )
     }
 
@@ -212,7 +212,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.main_title_app_sync), fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.tab_title_app_sync), fontWeight = FontWeight.SemiBold) },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = scheme.background,
                     scrolledContainerColor = scheme.background,
@@ -220,9 +220,9 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     actionIconContentColor = scheme.onSurfaceVariant,
                 ),
                 actions = {
-                    IconButton(onClick = { showLogs = true }) { Icon(Icons.Default.Article, stringResource(R.string.main_cd_run_logs)) }
-                    IconButton(onClick = { showHelp = true }) { Icon(Icons.Default.HelpOutline, stringResource(R.string.main_cd_help)) }
-                    IconButton(onClick = { tab = 3 }) { Icon(Icons.Default.Settings, stringResource(R.string.main_cd_settings)) }
+                    IconButton(onClick = { showLogs = true }) { Icon(Icons.Default.Article, stringResource(R.string.tab_cd_run_logs)) }
+                    IconButton(onClick = { showHelp = true }) { Icon(Icons.Default.HelpOutline, stringResource(R.string.tab_cd_help)) }
+                    IconButton(onClick = { tab = 3 }) { Icon(Icons.Default.Settings, stringResource(R.string.tab_cd_settings)) }
                 },
             )
         },
@@ -232,19 +232,19 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     selected = tab == 0,
                     onClick = { tab = 0 },
                     icon = { Icon(Icons.Default.Apps, null) },
-                    label = { Text(stringResource(R.string.main_tab_apps)) },
+                    label = { Text(stringResource(R.string.tab_apps)) },
                 )
                 NavigationBarItem(
                     selected = tab == 1,
                     onClick = { tab = 1 },
                     icon = { Icon(Icons.Default.Devices, null) },
-                    label = { Text(stringResource(R.string.main_tab_devices)) },
+                    label = { Text(stringResource(R.string.tab_devices)) },
                 )
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { tab = 2 },
                     icon = { Icon(Icons.Default.History, null) },
-                    label = { Text(stringResource(R.string.main_tab_history)) },
+                    label = { Text(stringResource(R.string.tab_history)) },
                 )
             }
         },

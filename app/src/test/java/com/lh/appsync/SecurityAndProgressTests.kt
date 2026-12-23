@@ -113,7 +113,7 @@ class SecurityAndProgressTests {
         assertTrue(text.contains("47%"))
         assertTrue(text.contains("/s"))
         val done = ByteProgress(total, total, TransferPhase.INSTALLING, 0, 20_000)
-        assertTrue(done.describe().contains("对方安装中"))
+        assertEquals(100, done.percent) // INSTALLING 文案走字符串资源，单测无 Application 不校验文案
     }
 
     // ---------- 预检 ----------

@@ -43,8 +43,8 @@ fun LogScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.log_title), fontWeight = FontWeight.SemiBold) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.log_back)) } },
+                title = { Text(stringResource(R.string.settings_logs_title), fontWeight = FontWeight.SemiBold) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.common_back)) } },
                 actions = {
                     IconButton(onClick = {
                         val text = AppLogger.exportText()
@@ -52,11 +52,11 @@ fun LogScreen(onBack: () -> Unit) {
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, text)
-                            putExtra(Intent.EXTRA_SUBJECT, L10n.get(R.string.log_share_subject, BuildConfig.VERSION_NAME))
+                            putExtra(Intent.EXTRA_SUBJECT, L10n.get(R.string.settings_log_share_subject, BuildConfig.VERSION_NAME))
                         }
-                        runCatching { ctx.startActivity(Intent.createChooser(send, L10n.get(R.string.log_share_chooser_title))) }
-                    }) { Icon(Icons.Default.Share, stringResource(R.string.log_share)) }
-                    IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.DeleteOutline, stringResource(R.string.log_clear_title)) }
+                        runCatching { ctx.startActivity(Intent.createChooser(send, L10n.get(R.string.settings_log_share_chooser_title))) }
+                    }) { Icon(Icons.Default.Share, stringResource(R.string.settings_log_share)) }
+                    IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.DeleteOutline, stringResource(R.string.settings_log_clear_title)) }
                 },
             )
         },
@@ -71,12 +71,12 @@ fun LogScreen(onBack: () -> Unit) {
                     FilterChip(
                         selected = filter == lv,
                         onClick = { filter = lv },
-                        label = { Text(if (lv == null) stringResource(R.string.log_filter_all) else lv.name) },
+                        label = { Text(if (lv == null) stringResource(R.string.common_all) else lv.name) },
                     )
                 }
             }
             Text(
-                stringResource(R.string.log_count, shown.size, AppLogger.MAX_ENTRIES),
+                stringResource(R.string.settings_log_count, shown.size, AppLogger.MAX_ENTRIES),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -86,7 +86,7 @@ fun LogScreen(onBack: () -> Unit) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.Article, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.log_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_log_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -117,16 +117,16 @@ fun LogScreen(onBack: () -> Unit) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.log_clear_title)) },
-            text = { Text(stringResource(R.string.log_clear_confirm)) },
+            title = { Text(stringResource(R.string.settings_log_clear_title)) },
+            text = { Text(stringResource(R.string.settings_log_clear_confirm)) },
             confirmButton = {
                 TextButton(onClick = {
                     AppLogger.clear()
                     confirmClear = false
                     refresh++
-                }) { Text(stringResource(R.string.log_clear), color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.common_clear), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.log_cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }

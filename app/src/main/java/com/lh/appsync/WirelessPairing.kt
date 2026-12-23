@@ -53,7 +53,7 @@ object WirelessPairing {
     /** 阻塞；在 IO 线程调 */
     fun pair(ctx: Context, host: String, pairPort: Int, code: String): Result {
         val code6 = code.trim()
-        if (code6.length != 6) return Result(false, "配对码必须是 6 位")
+        if (code6.length != 6) return Result(false, L10n.get(R.string.devices_pair_code_must_be_6_digits))
         return try {
             val mat = AdbKeyAssets.load(ctx)
             val key = loadPrivateKey(mat.keyPem)
@@ -84,9 +84,9 @@ object WirelessPairing {
             val spake = Spake2.newClient()
             val myMsg = spake.generateMsg(pwd)
             writeFrame(out, TYPE_SPAKE2_MSG, myMsg)
-            val theirMsg = readFrame(input) ?: return closeWith(sock, false, "配对超时：未收到对端消息")
+            val theirMsg = readFrame(input) ?: return closeWith(sock, false, L10n.get(R.string.devices_pair_timeout_no_peer_message))
             val keyMaterial = try { spake.processMsg(theirMsg, 64) }
-                catch (t: Throwable) { return closeWith(sock, false, "SPAKE2 失败（配对码可能过期）：${short(t)}") }
+                catch (t: Throwable) { return closeWith(sock, false, L10n.get(R.string.devices_pair_spake2_failed, short(t))) }
 
             // 4) AES-128-GCM
             val aesKey = hkdfSha256(keyMaterial, "adb pairing_auth aes-128-gcm key".toByteArray(StandardCharsets.US_ASCII), 16)
@@ -98,16 +98,16 @@ object WirelessPairing {
             System.arraycopy(pubLine, 0, peerInfo, 1, minOf(pubLine.size, PEER_INFO_SIZE - 2))
             writeFrame(out, TYPE_PEER_INFO, box.encrypt(peerInfo))
 
-            val theirEnc = readFrame(input) ?: return closeWith(sock, false, "配对超时：未收到对端确认")
+            val theirEnc = readFrame(input) ?: return closeWith(sock, false, L10n.get(R.string.devices_pair_timeout_no_peer_confirmation))
             val theirInfo = try { box.decrypt(theirEnc) } catch (t: Throwable) {
-                return closeWith(sock, false, "配对失败：配对码错误或已过期")
+                return closeWith(sock, false, L10n.get(R.string.devices_pair_code_wrong_or_expired))
             }
             closeWith(sock, true, "ok")
             if (theirInfo == null || theirInfo.isEmpty() || theirInfo[0] != TYPE_ADB_DEVICE_GUID)
-                return Result(false, "配对失败：设备返回异常响应")
-            Result(true, "配对成功")
+                return Result(false, L10n.get(R.string.devices_pair_unexpected_response))
+            Result(true, L10n.get(R.string.devices_pair_success))
         } catch (t: Throwable) {
-            Result(false, "配对失败：${short(t)}")
+            Result(false, L10n.get(R.string.sync_pairing_failed, short(t)))
         }
     }
 

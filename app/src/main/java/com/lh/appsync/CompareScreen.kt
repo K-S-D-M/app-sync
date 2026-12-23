@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,7 +87,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
             navigationIcon = {
-                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.compare_cd_back)) }
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.common_back)) }
             },
         )
 
@@ -179,7 +180,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 label = { Text(stringResource(R.string.compare_chip_only_remote, nOnlyRemote)) },
                 leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
             )
-            TextButton(onClick = { vm.clearCompareSelection(); scope.launch { listState.scrollToItem(0) } }) { Text(stringResource(R.string.compare_clear)) }
+            TextButton(onClick = { vm.clearCompareSelection(); scope.launch { listState.scrollToItem(0) } }) { Text(stringResource(R.string.common_clear)) }
         }
         if (selected.isNotEmpty()) {
             // 搜索时部分已勾选项可能被过滤掉，这里区分“总勾选数”和“当前结果里可见的勾选数”
@@ -247,8 +248,8 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(24.dp),
                 ) {
-                    val pushLabel = stringResource(R.string.compare_push_count, pushSelected)
-                    val pullLabel = stringResource(R.string.compare_pull_count, pullSelected)
+                    val pushLabel = pluralStringResource(R.plurals.compare_push_count, pushSelected, pushSelected)
+                    val pullLabel = pluralStringResource(R.plurals.compare_pull_count, pullSelected, pullSelected)
                     val syncLabel = stringResource(R.string.compare_sync)
                     val label = buildString {
                         if (pushSelected > 0) append(pushLabel)
@@ -256,7 +257,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                         if (pullSelected > 0) append(pullLabel)
                         if (pushSelected == 0 && pullSelected == 0) append(syncLabel)
                     }
-                    Text(if (busy) (if (stopping) stringResource(R.string.compare_stopping) else stringResource(R.string.compare_syncing)) else label)
+                    Text(if (busy) (if (stopping) stringResource(R.string.apps_stopping) else stringResource(R.string.apps_syncing)) else label)
                 }
                 if (busy) {
                     OutlinedButton(
@@ -265,7 +266,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                         modifier = Modifier.height(48.dp),
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text(if (stopping) stringResource(R.string.compare_stopping) else stringResource(R.string.compare_stop)) }
+                    ) { Text(if (stopping) stringResource(R.string.apps_stopping) else stringResource(R.string.apps_stop)) }
                 }
             }
         }
@@ -339,6 +340,6 @@ fun ConnectGuideDialog(guide: SyncViewModel.ConnectGuide, onDismiss: () -> Unit)
                 Text(stringResource(R.string.compare_guide_step5), style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.compare_got_it)) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_got_it)) } },
     )
 }

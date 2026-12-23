@@ -16,8 +16,8 @@ object SystemNotifier {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                     nm.createNotificationChannel(
-                        NotificationChannel(CHANNEL_ID, "同步失败提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                            description = "应用同步/安装失败时的提醒（签名冲突、版本降级、空间不足等）"
+                        NotificationChannel(CHANNEL_ID, L10n.get(R.string.sync_notify_channel_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                            description = L10n.get(R.string.sync_notify_channel_description)
                         }
                     )
                 }
@@ -26,7 +26,7 @@ object SystemNotifier {
                 Notification.Builder(ctx, CHANNEL_ID) else @Suppress("DEPRECATION") Notification.Builder(ctx)
             builder.setSmallIcon(android.R.drawable.stat_notify_error)
                 .setContentTitle(title)
-                .setContentText("$subtitle：${detail.take(80)}")
+                .setContentText(L10n.get(R.string.sync_label_message, subtitle, detail.take(80)))
                 .setStyle(Notification.BigTextStyle().bigText("$subtitle\n$detail"))
                 .setAutoCancel(true)
             nm.notify(System.currentTimeMillis().toInt(), builder.build())
