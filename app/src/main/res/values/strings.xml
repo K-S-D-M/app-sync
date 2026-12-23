@@ -45,6 +45,7 @@
 
     <!-- Pending inbox -->
     <string name="pending_inbox">Pending sync inbox</string>
+    <string name="pending_empty_hint">After updating apps on this phone, tap Check pending to see what other phones need</string>
     <plurals name="pending_count">
         <item quantity="one">%1$d app pending sync</item>
         <item quantity="other">%1$d apps pending sync</item>
@@ -254,11 +255,16 @@
     <string name="settings_help_compare_reorder">After a one-tap selection, selected apps move to the top of the list and the list scrolls back to the top, so you can see what you just selected.</string>
     <string name="settings_help_compare_direction">Select \"Newer here / Only here\" to push to the peer; select \"Newer on peer / Only on peer\" to pull the APK back from the peer and install it with the system installer.</string>
     <string name="settings_help_compare_mixed">Push and pull back can be mixed; the button shows \"Push N + Pull back M\".</string>
-    <string name="settings_help_failures_title">5. Failures and signature conflicts</string>
+    <string name="settings_help_pending_title">5. Pending sync inbox</string>
+    <string name="settings_help_pending_purpose">What it is for: after you update apps on your main phone, this brings your other phones up to date in one tap — no need to compare and tick apps one by one.</string>
+    <string name="settings_help_pending_how">How: tap \"Check pending\" on the home card, review the list (each app shows which devices need it and its size), then tap \"Sync all\" to push only the newer apps.</string>
+    <string name="settings_help_pending_exclude">Exclusions: tap \"Exclude\" on an app you never want to sync; it will not appear in future checks. Clear the exclusion list at the bottom of the card to bring apps back.</string>
+    <string name="settings_help_pending_requirements">Requirements: target devices must be enabled and reachable; only third-party app versions are compared, and unreachable devices are skipped and reported.</string>
+    <string name="settings_help_failures_title">6. Failures and signature conflicts</string>
     <string name="settings_help_failures_reasons">Install failures raise a notification and show the reason in a dialog (signature mismatch, version downgrade, not enough space, incompatible architecture, connection lost, etc.). On Android 13+, allow notification permission on first launch or these alerts won\'t appear.</string>
     <string name="settings_help_failures_signature">\"Signature mismatch\" means the same-named app on the peer phone was signed by a different source, and Android won\'t let it be overwritten. The dialog offers a red \"Uninstall on peer and reinstall\" button; confirming uninstalls the old package on the peer and immediately reinstalls this device\'s copy (that app\'s data on the peer is erased). If you don\'t confirm within %1$d seconds, the reinstall is skipped by default (the peer\'s old package stays untouched and other devices aren\'t held up), and you can push that app again later on its own.</string>
     <string name="settings_help_failures_retry">Connection failures are retried once automatically; other failures are reported right away without retrying.</string>
-    <string name="settings_help_history_settings_title">6. History and settings</string>
+    <string name="settings_help_history_settings_title">7. History and settings</string>
     <string name="settings_help_history_records">\"History\" records the success/failure and reason for every push and pull back, keeping up to 500 entries.</string>
     <string name="settings_help_settings_theme">\"Settings\" lets you switch between Follow system / Light / Dark themes; About shows the current version.</string>
     <string name="settings_help_settings_about_update">Under \"Settings → About\" you\'ll find \"Project homepage\" (opens the GitHub repository, changelog and source) and \"Check for updates\" (compares against the latest version online; if a new version is found you can download and install it in the app or open the release page to download manually; on networks in China a GitHub mirror is tried automatically for speed).</string>

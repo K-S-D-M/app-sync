@@ -61,6 +61,15 @@ fun PendingInboxCard(vm: SyncViewModel) {
                     Button(onClick = { vm.syncPending() }, enabled = !busy) { Text(stringResource(R.string.apps_sync_all_pending)) }
                 }
             }
+            if (pending.isEmpty() && !checking) {
+                Text(
+                    stringResource(R.string.pending_empty_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             pending.take(5).forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(item.app.icon, size = 36)

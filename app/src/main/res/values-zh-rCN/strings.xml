@@ -45,6 +45,7 @@
 
     <!-- Pending inbox -->
     <string name="pending_inbox">待同步收件箱</string>
+    <string name="pending_empty_hint">主手机更新后，点检查看看哪些应用要同步到其他手机</string>
     <plurals name="pending_count">
         <item quantity="one">待同步 %1$d 个应用</item>
         <item quantity="other">待同步 %1$d 个应用</item>
@@ -254,11 +255,16 @@
     <string name="settings_help_compare_reorder">一键勾选后，已勾选的应用会自动排到列表顶部，列表也会滚回顶部，方便直接看到刚勾上的项。</string>
     <string name="settings_help_compare_direction">勾「本机更新/仅本机独有」→ 推送到对方；勾「对方更新/仅对方独有」→ 从对方拉回 APK 并用系统安装器安装。</string>
     <string name="settings_help_compare_mixed">推送与拉回可以混选，按钮会显示「推送 N 项 + 拉回 M 项」。</string>
-    <string name="settings_help_failures_title">5. 失败处理与签名冲突</string>
+    <string name="settings_help_pending_title">5. 待同步收件箱</string>
+    <string name="settings_help_pending_purpose">用途：主手机更新了应用后，其他手机一键跟上，不用逐个对比、逐个勾选。</string>
+    <string name="settings_help_pending_how">怎么用：在首页卡片点「检查待同步」，看列表（每个应用标了要同步到哪几台、体积多大），再点「一键同步」，只推更新的应用。</string>
+    <string name="settings_help_pending_exclude">排除名单：不想同步的应用点「排除」，以后检查不再出现；想恢复时点卡片底部的清空排除名单。</string>
+    <string name="settings_help_pending_requirements">前提：目标设备已启用且能连上；只比第三方应用的版本，连不上的设备会跳过并提示。</string>
+    <string name="settings_help_failures_title">6. 失败处理与签名冲突</string>
     <string name="settings_help_failures_reasons">安装失败会在通知栏提醒，并在页面弹窗里用中文显示原因（签名不一致、版本降级、空间不足、架构不兼容、连接中断等）。Android 13+ 首次启动请允许通知权限，否则通知栏提醒不会显示。</string>
     <string name="settings_help_failures_signature">「签名不一致」说明对方手机上那个同名应用不是同一来源签的，Android 不允许覆盖。弹窗会提供红色「卸载对方并重装」按钮，确认后会卸载对方旧包并立即重装本机这份（对方该应用的数据会被清空）。若 %1$d 秒内未点确定，将默认跳过本次重装（对方旧包保持不变，不卡住其它设备安装），之后仍可单独重推该应用。</string>
     <string name="settings_help_failures_retry">连接类失败会自动重试一次；其他类型不重试，直接提示。</string>
-    <string name="settings_help_history_settings_title">6. 历史与设置</string>
+    <string name="settings_help_history_settings_title">7. 历史与设置</string>
     <string name="settings_help_history_records">「历史」记录每次推送、拉回的成功/失败与中文原因，最多保留 500 条。</string>
     <string name="settings_help_settings_theme">「设置」可切换跟随系统 / 浅色 / 深色主题；关于里显示当前版本号。</string>
     <string name="settings_help_settings_about_update">「设置 → 关于」里有「项目主页」（打开 GitHub 仓库、更新日志与源码）和「检查更新」（联网对比最新版本，发现新版本可直接在 App 内下载安装，也可前往发布页手动下载；国内网络会自动尝试 GitHub 镜像加速）。</string>

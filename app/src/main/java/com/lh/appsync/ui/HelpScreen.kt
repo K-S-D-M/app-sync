@@ -84,6 +84,15 @@ fun HelpScreen(onBack: () -> Unit) {
                     )
                 )
                 GuideSection(
+                    title = stringResource(R.string.settings_help_pending_title),
+                    items = listOf(
+                        stringResource(R.string.settings_help_pending_purpose),
+                        stringResource(R.string.settings_help_pending_how),
+                        stringResource(R.string.settings_help_pending_exclude),
+                        stringResource(R.string.settings_help_pending_requirements)
+                    )
+                )
+                GuideSection(
                     title = stringResource(R.string.settings_help_failures_title),
                     items = listOf(
                         stringResource(R.string.settings_help_failures_reasons),
