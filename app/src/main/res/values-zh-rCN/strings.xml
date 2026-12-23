@@ -52,12 +52,25 @@
     </plurals>
     <string name="pending_checking">检查中…</string>
     <string name="pending_check_pending">检查待同步</string>
-    <string name="pending_exclude">排除</string>
+    <string name="pending_exclude">忽略</string>
     <plurals name="pending_more">
         <item quantity="one">…还有 %1$d 个</item>
         <item quantity="other">…还有 %1$d 个</item>
     </plurals>
-    <string name="pending_excluded_clear">已排除 %1$d 个，点此清空排除名单</string>
+    <string name="pending_excluded_clear">已忽略 %1$d 个，点此清空忽略名单</string>
+    <string name="apps_ignore">忽略此应用</string>
+    <string name="apps_ignored_badge">已忽略</string>
+    <string name="apps_restore">恢复</string>
+    <string name="apps_ignored_toast">已忽略，全选和一键同步会自动跳过</string>
+    <string name="apps_restored_toast">已恢复，可以正常同步</string>
+    <string name="settings_ignored_title">已忽略应用</string>
+    <string name="settings_ignored_subtitle">被忽略的应用会被全选、待同步和对比一键勾选自动跳过</string>
+    <string name="settings_ignored_empty">暂无已忽略应用。在应用页长按某个应用即可忽略。</string>
+    <string name="settings_ignored_clear">全部清空</string>
+    <string name="settings_help_ignored_title">忽略应用</string>
+    <string name="settings_help_ignored_what">不想同步的应用（比如对方包名不一样），在应用页长按它，选「忽略此应用」。</string>
+    <string name="settings_help_ignored_effect">被忽略的应用会置灰并带「已忽略」标记；全选、待同步一键同步、对比页一键勾选都会自动跳过。</string>
+    <string name="settings_help_ignored_restore">想恢复时点该行「恢复」，或在设置→已忽略应用里统一管理。</string>
     <string name="pending_with_unreachable">待同步 %1$d 项（%2$d 台设备连不上，未计入）</string>
     <string name="pending_check_failed">待同步检查失败：%1$s</string>
     <string name="pending_app_excluded">已排除该应用（待同步不再提示）</string>

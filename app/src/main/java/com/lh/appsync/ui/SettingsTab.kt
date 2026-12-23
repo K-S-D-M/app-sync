@@ -115,6 +115,8 @@ fun HistoryTab(vm: SyncViewModel) {
 fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, onLogs: () -> Unit = {}) {
     val mode by vm.themeMode.collectAsState()
     val language by vm.language.collectAsState()
+    val ignoredApps by vm.ignoredApps.collectAsState()
+    val allApps by vm.apps.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
@@ -219,6 +221,42 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                             }
                         )
                     }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text(stringResource(R.string.settings_ignored_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(8.dp))
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    stringResource(R.string.settings_ignored_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (ignoredApps.isEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(R.string.settings_ignored_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    ignoredApps.sorted().forEach { pkg ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    allApps.firstOrNull { it.packageName == pkg }?.label ?: pkg,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(pkg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            TextButton(onClick = { vm.unignoreApp(pkg) }) { Text(stringResource(R.string.apps_restore)) }
+                        }
+                    }
+                    TextButton(onClick = { vm.clearIgnoredApps() }) { Text(stringResource(R.string.settings_ignored_clear)) }
                 }
             }
         }

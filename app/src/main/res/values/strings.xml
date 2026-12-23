@@ -52,12 +52,25 @@
     </plurals>
     <string name="pending_checking">Checking…</string>
     <string name="pending_check_pending">Check pending</string>
-    <string name="pending_exclude">Exclude</string>
+    <string name="pending_exclude">Ignore</string>
     <plurals name="pending_more">
         <item quantity="one">…and %1$d more</item>
         <item quantity="other">…and %1$d more</item>
     </plurals>
-    <string name="pending_excluded_clear">%1$d excluded — tap to clear the exclusion list</string>
+    <string name="pending_excluded_clear">%1$d ignored — tap to clear the ignore list</string>
+    <string name="apps_ignore">Ignore this app</string>
+    <string name="apps_ignored_badge">Ignored</string>
+    <string name="apps_restore">Restore</string>
+    <string name="apps_ignored_toast">Ignored — select-all and one-tap sync will skip it</string>
+    <string name="apps_restored_toast">Restored — it can be synced again</string>
+    <string name="settings_ignored_title">Ignored apps</string>
+    <string name="settings_ignored_subtitle">Ignored apps are skipped by select-all, pending sync and compare one-tap selection</string>
+    <string name="settings_ignored_empty">No ignored apps yet. Long-press an app on the Apps tab to ignore it.</string>
+    <string name="settings_ignored_clear">Clear all</string>
+    <string name="settings_help_ignored_title">Ignored apps</string>
+    <string name="settings_help_ignored_what">If an app should never be synced (for example a different package name on the other device), long-press it on the Apps tab and choose \"Ignore this app\".</string>
+    <string name="settings_help_ignored_effect">Ignored apps are greyed out with an \"Ignored\" badge. Select-all, pending-sync one-tap and compare one-tap selection all skip them automatically.</string>
+    <string name="settings_help_ignored_restore">To bring an app back, tap Restore on its row or manage the list under Settings → Ignored apps.</string>
     <string name="pending_with_unreachable">%1$d pending item(s) (%2$d device(s) unreachable, not counted)</string>
     <string name="pending_check_failed">Pending check failed: %1$s</string>
     <string name="pending_app_excluded">App excluded (it will no longer appear as pending)</string>

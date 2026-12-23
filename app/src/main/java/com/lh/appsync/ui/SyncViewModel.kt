@@ -181,8 +181,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _pendingChecking = MutableStateFlow(false)
     val pendingChecking: StateFlow<Boolean> = _pendingChecking.asStateFlow()
 
-    private val _pendingExcluded = MutableStateFlow<Set<String>>(emptySet())
-    val pendingExcluded: StateFlow<Set<String>> = _pendingExcluded.asStateFlow()
+    private val _ignoredApps = MutableStateFlow<Set<String>>(emptySet())
+    val ignoredApps: StateFlow<Set<String>> = _ignoredApps.asStateFlow()
+    /** 兼容旧命名：待同步排除名单即全局忽略名单（同一份数据） */
+    val pendingExcluded: StateFlow<Set<String>> get() = ignoredApps
 
     /** 拉取进度文字（反向拉回字节进度） */
     private val _pullProgress = MutableStateFlow<String?>(null)
@@ -194,7 +196,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _language.value = store.loadLanguage()
             _devices.value = store.loadDevices()
             _history.value = store.loadHistory()
-            _pendingExcluded.value = store.loadExcluded()
+            _ignoredApps.value = store.loadExcluded()
         }
         refreshApps(rescan = true)
         viewModelScope.launch {
@@ -247,7 +249,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             )
             store.appendHistory(listOf(rec))
             _history.value = store.loadHistory()
-            _pendingExcluded.value = store.loadExcluded()
+            _ignoredApps.value = store.loadExcluded()
             _toast.value = if (ok) L10n.get(R.string.sync_installed_from_peer, label) else L10n.get(R.string.sync_label_message, label, msg)
             if (ok) refreshApps(rescan = false)
 
@@ -291,11 +293,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleSelect(pkg: String) {
+        if (pkg in _ignoredApps.value) return
         _selected.value = if (pkg in _selected.value) _selected.value - pkg else _selected.value + pkg
     }
 
+    /** 全选自动跳过已忽略应用 */
     fun selectAll(list: List<AppEntry>) {
-        _selected.value = _selected.value + list.map { it.packageName }
+        _selected.value = _selected.value + list.filter { it.packageName !in _ignoredApps.value }.map { it.packageName }
     }
 
     fun clearSelection() {
@@ -496,27 +500,28 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleCompare(pkg: String) {
+        if (pkg in _ignoredApps.value) return
         _compareSelected.value = if (pkg in _compareSelected.value) _compareSelected.value - pkg else _compareSelected.value + pkg
     }
 
     /** 一键：本机可推的（本机更新/仅本机有），不含反向 */
     fun selectSyncable(items: List<DeviceCompare.CompareItem>) {
         _compareSelected.value = _compareSelected.value + items
-            .filter { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
+            .filter { (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL) && it.packageName !in _ignoredApps.value }
             .map { it.packageName }
     }
 
     /** 一键：反向可拉的（对方更新/仅对方有） */
     fun selectPullable(items: List<DeviceCompare.CompareItem>) {
         _compareSelected.value = _compareSelected.value + items
-            .filter { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }
+            .filter { (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) && it.packageName !in _ignoredApps.value }
             .map { it.packageName }
     }
 
     /** 一键添加：按差异类型勾选（可多选），不覆盖已选 */
     fun selectCompareByKinds(items: List<DeviceCompare.CompareItem>, kinds: Set<DeviceCompare.DiffKind>) {
         _compareSelected.value = _compareSelected.value + items
-            .filter { it.kind in kinds }
+            .filter { it.kind in kinds && it.packageName !in _ignoredApps.value }
             .map { it.packageName }
     }
 
@@ -565,7 +570,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     store.appendHistory(records)
                     _history.value = store.loadHistory()
-                    _pendingExcluded.value = store.loadExcluded()
+                    _ignoredApps.value = store.loadExcluded()
                     val ok = records.count { it.success }
                     _toast.value = when {
                         engine.isStopRequested() -> L10n.get(R.string.sync_stopped_completed, ok, records.size)
@@ -783,7 +788,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startSync() {
-        val targets = _apps.value.filter { it.packageName in _selected.value }
+        val targets = _apps.value.filter { it.packageName in _selected.value && it.packageName !in _ignoredApps.value }
         val devices = targetDevices()
         if (targets.isEmpty()) {
             _toast.value = L10n.get(R.string.sync_select_apps_first)
@@ -815,7 +820,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 store.appendHistory(records)
                 _history.value = store.loadHistory()
-                _pendingExcluded.value = store.loadExcluded()
+                _ignoredApps.value = store.loadExcluded()
                 val ok = records.count { it.success }
                 _toast.value = if (engine.isStopRequested()) {
                     L10n.get(R.string.sync_sync_stopped_completed_items, records.size, ok)
@@ -908,7 +913,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 store.appendHistory(listOf(rec))
                 _history.value = store.loadHistory()
-                _pendingExcluded.value = store.loadExcluded()
+                _ignoredApps.value = store.loadExcluded()
                 ConflictRegistry.remove(f.packageName, f.deviceId)
                 _toast.value = msg
                 if (ok) {
@@ -1048,7 +1053,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val local = withContext(Dispatchers.IO) { scanner.scan(AppFilter.THIRD_PARTY) }
-                val excluded = _pendingExcluded.value
+                val excluded = _ignoredApps.value
                 val remotes = withContext(Dispatchers.IO) {
                     devices.map { d ->
                         async { d to runCatching { adb.remotePackages(d.host, d.port) }.getOrNull() }
@@ -1078,28 +1083,44 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun excludePending(pkg: String) {
+    /** 全局忽略：记住该应用，全选/待同步/对比一键勾选都自动跳过（与旧待同步排除名单同一份数据） */
+    fun ignoreApp(pkg: String) {
         viewModelScope.launch {
-            val next = _pendingExcluded.value + pkg
-            _pendingExcluded.value = next
+            val next = _ignoredApps.value + pkg
+            _ignoredApps.value = next
             store.saveExcluded(next)
+            _selected.value = _selected.value - pkg
+            _compareSelected.value = _compareSelected.value - pkg
             _pending.value = _pending.value.filterNot { it.app.packageName == pkg }
-            _toast.value = L10n.get(R.string.pending_app_excluded)
+            _toast.value = L10n.get(R.string.apps_ignored_toast)
         }
     }
 
-    fun clearPendingExcluded() {
+    fun unignoreApp(pkg: String) {
         viewModelScope.launch {
-            _pendingExcluded.value = emptySet()
+            val next = _ignoredApps.value - pkg
+            _ignoredApps.value = next
+            store.saveExcluded(next)
+            _toast.value = L10n.get(R.string.apps_restored_toast)
+        }
+    }
+
+    fun clearIgnoredApps() {
+        viewModelScope.launch {
+            _ignoredApps.value = emptySet()
             store.saveExcluded(emptySet())
             _toast.value = L10n.get(R.string.pending_exclusions_cleared)
             refreshPending()
         }
     }
 
+    fun excludePending(pkg: String) = ignoreApp(pkg)
+
+    fun clearPendingExcluded() = clearIgnoredApps()
+
     /** 一键只推待同步里更新的（每台设备只推它缺的/旧的） */
     fun syncPending() {
-        val items = _pending.value
+        val items = _pending.value.filterNot { it.app.packageName in _ignoredApps.value }
         if (items.isEmpty()) {
             _toast.value = L10n.get(R.string.sync_no_pending_items)
             return

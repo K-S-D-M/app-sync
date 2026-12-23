@@ -349,6 +349,7 @@ class AgentHttpServer(
                     .put("ok", true)
                     .put("theme", store.loadThemeMode().name)
                     .put("language", store.loadLanguage().name)
+                    .put("ignoredApps", JSONArray(store.loadExcluded().sorted()))
                     .put("agentEnabled", AgentApiConfig.enabled(app))
                     .put("agentPort", AgentApiConfig.port(app))
                     .put("localIp", AgentApiConfig.localIp(app) ?: "")
@@ -377,6 +378,27 @@ class AgentHttpServer(
                             store.saveLanguage(lang)
                             changes.add("language=$language")
                         }
+                    }
+                    // 全局忽略名单：ignoredApps 数组整体替换，或 ignore/unignore 单个包名
+                    if (err == null && body.has("ignoredApps")) {
+                        val arr = body.optJSONArray("ignoredApps")
+                        if (arr == null) {
+                            err = "ignoredApps must be an array"
+                        } else {
+                            val pkgs = (0 until arr.length()).mapNotNull { arr.optString(it).trim().ifBlank { null } }.toSet()
+                            store.saveExcluded(pkgs)
+                            changes.add("ignoredApps=${pkgs.size}")
+                        }
+                    }
+                    val ignorePkg = body.optString("ignore", "").trim()
+                    if (err == null && ignorePkg.isNotEmpty()) {
+                        store.saveExcluded(store.loadExcluded() + ignorePkg)
+                        changes.add("ignore=$ignorePkg")
+                    }
+                    val unignorePkg = body.optString("unignore", "").trim()
+                    if (err == null && unignorePkg.isNotEmpty()) {
+                        store.saveExcluded(store.loadExcluded() - unignorePkg)
+                        changes.add("unignore=$unignorePkg")
                     }
                     val portOpt = body.optString("port", "").trim()
                     if (err == null && portOpt.isNotEmpty()) {
@@ -417,6 +439,7 @@ class AgentHttpServer(
                             .put("changed", changes)
                             .put("theme", store.loadThemeMode().name)
                             .put("language", store.loadLanguage().name)
+                            .put("ignoredApps", JSONArray(store.loadExcluded().sorted()))
                             .put("agentPort", AgentApiConfig.port(app))
                             .put("agentEnabled", AgentApiConfig.enabled(app))
                         if (needRestart) {
@@ -532,7 +555,8 @@ class AgentHttpServer(
             val pkgs = body.optJSONArray("packages")?.let { arr ->
                 (0 until arr.length()).map { arr.optString(it) }.toSet()
             }
-            val targets = if (pkgs.isNullOrEmpty()) allApps else allApps.filter { it.packageName in pkgs }
+            val ignored = store.loadExcluded()
+            val targets = if (pkgs.isNullOrEmpty()) allApps.filter { it.packageName !in ignored } else allApps.filter { it.packageName in pkgs }
             if (targets.isEmpty()) return 400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_no_apps_to_push))
 
             AppLogger.i("AgentApi", "外部触发同步：${targets.size} 个应用 → ${devices.size} 台设备")

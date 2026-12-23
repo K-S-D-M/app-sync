@@ -7,7 +7,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -278,10 +280,14 @@ fun AppsTab(vm: SyncViewModel) {
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             items(filtered, key = { it.packageName }) { app ->
                 val checked = app.packageName in selected
+                val ignoredApps by vm.ignoredApps.collectAsState()
                 AppRow(
                     app = app,
                     checked = checked,
-                    onToggle = { vm.toggleSelect(app.packageName) }
+                    ignored = app.packageName in ignoredApps,
+                    onToggle = { vm.toggleSelect(app.packageName) },
+                    onIgnore = { vm.ignoreApp(app.packageName) },
+                    onRestore = { vm.unignoreApp(app.packageName) }
                 )
             }
             item { Spacer(Modifier.height(8.dp)) }
@@ -338,40 +344,81 @@ fun AppsTab(vm: SyncViewModel) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AppRow(app: AppEntry, checked: Boolean, onToggle: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AppIcon(app.icon, size = 36)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                app.label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                buildString {
-                    append(app.versionName)
-                    append(" (")
-                    append(app.versionCode)
-                    append(")")
-                    if (app.totalBytes > 0) {
-                        append("  ")
-                        append("%.1f MB".format(app.totalBytes / 1048576.0))
+fun AppRow(
+    app: AppEntry,
+    checked: Boolean,
+    ignored: Boolean = false,
+    onToggle: () -> Unit,
+    onIgnore: () -> Unit = {},
+    onRestore: () -> Unit = {}
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth()
+                .combinedClickable(onClick = { if (!ignored) onToggle() }, onLongClick = { menuOpen = true })
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .alpha(if (ignored) 0.45f else 1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppIcon(app.icon, size = 36)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        app.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (ignored) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(R.string.apps_ignored_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                }
+                Text(
+                    buildString {
+                        append(app.versionName)
+                        append(" (")
+                        append(app.versionCode)
+                        append(")")
+                        if (app.totalBytes > 0) {
+                            append("  ")
+                            append("%.1f MB".format(app.totalBytes / 1048576.0))
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (ignored) {
+                TextButton(onClick = onRestore) { Text(stringResource(R.string.apps_restore)) }
+            } else {
+                Checkbox(checked = checked, onCheckedChange = { onToggle() })
+            }
         }
-        Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (ignored) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.apps_restore)) },
+                    onClick = { menuOpen = false; onRestore() }
+                )
+            } else {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.apps_ignore)) },
+                    onClick = { menuOpen = false; onIgnore() }
+                )
+            }
+        }
     }
 }

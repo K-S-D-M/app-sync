@@ -82,6 +82,7 @@ appsync help
 |---|---|
 | `appsync settings` | 查看当前设置（主题、端口、服务开关、本机 IP；不返回 token） |
 | `appsync settings set theme=SYSTEM\|LIGHT\|DARK` | 更改主题 |
+| `appsync settings set ignore=<包名>` / `unignore=<包名>` | 加入/移出全局忽略名单（全选与一键同步自动跳过） |
 | `appsync settings set language=SYSTEM\|ZH_CN\|ZH_TW\|EN` | 更改应用内语言 |
 | `appsync settings set port=1146` | 更改服务端口（自动重启服务） |
 | `appsync settings set agentEnabled=true\|false` | 开启 / 关闭后台服务 |

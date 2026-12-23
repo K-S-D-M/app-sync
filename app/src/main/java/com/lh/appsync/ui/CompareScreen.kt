@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +39,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
     val busy by vm.busy.collectAsState()
     val stopping by vm.stopping.collectAsState()
     val progress by vm.progress.collectAsState()
+    val ignoredApps by vm.ignoredApps.collectAsState()
 
     // 列表滚动状态：一键勾选后把列表滚回顶部，让“被拉到顶部的已勾选项”立刻出现在眼前
     val listState = rememberLazyListState()
@@ -149,11 +151,11 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             }
 
             // 芯片上的数量基于搜索结果（没搜索时等于全量），所见即所选
-            val nNewer = filtered.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER }
-            val nOnlyLocal = filtered.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
-            val nRemoteNewer = filtered.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }
-            val nOnlyRemote = filtered.count { it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }
-            val nSyncable = filtered.count { it.kind != DeviceCompare.DiffKind.SAME }
+            val nNewer = filtered.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER && it.packageName !in ignoredApps }
+            val nOnlyLocal = filtered.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL && it.packageName !in ignoredApps }
+            val nRemoteNewer = filtered.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER && it.packageName !in ignoredApps }
+            val nOnlyRemote = filtered.count { it.kind == DeviceCompare.DiffKind.ONLY_REMOTE && it.packageName !in ignoredApps }
+            val nSyncable = filtered.count { it.kind != DeviceCompare.DiffKind.SAME && it.packageName !in ignoredApps }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                     .horizontalScroll(rememberScrollState()),
@@ -238,12 +240,13 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 }
                 items(displayed, key = { it.packageName }) { it ->
                     val checked = it.packageName in selected
-                    val canSync = it.kind == DeviceCompare.DiffKind.LOCAL_NEWER ||
+                    val ignored = it.packageName in ignoredApps
+                    val canSync = !ignored && (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER ||
                         it.kind == DeviceCompare.DiffKind.ONLY_LOCAL ||
                         it.kind == DeviceCompare.DiffKind.REMOTE_NEWER ||
-                        it.kind == DeviceCompare.DiffKind.ONLY_REMOTE
+                        it.kind == DeviceCompare.DiffKind.ONLY_REMOTE)
                     Box(Modifier.animateItem()) {
-                        CompareRow(it, checked, canSync) { if (canSync) vm.toggleCompare(it.packageName) }
+                        CompareRow(it, checked, canSync, ignored) { if (canSync) vm.toggleCompare(it.packageName) }
                     }
                 }
                 item { Spacer(Modifier.height(80.dp)) }
@@ -288,7 +291,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
 }
 
 @Composable
-fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boolean, onToggle: () -> Unit) {
+fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boolean, ignored: Boolean = false, onToggle: () -> Unit) {
     val (icon, tint, color) = when (item.kind) {
         DeviceCompare.DiffKind.LOCAL_NEWER -> Triple(Icons.Default.ArrowUpward, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
         DeviceCompare.DiffKind.ONLY_LOCAL -> Triple(Icons.Default.AddCircleOutline, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
@@ -298,7 +301,8 @@ fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boole
     }
     Row(
         Modifier.fillMaxWidth().clickable(enabled = canSync, onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .alpha(if (ignored) 0.45f else 1f),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AppIcon(item.icon, size = 40)
@@ -311,6 +315,13 @@ fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boole
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (ignored) {
+                Text(
+                    stringResource(R.string.apps_ignored_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 when (item.kind) {
                     DeviceCompare.DiffKind.LOCAL_NEWER -> stringResource(R.string.compare_row_local_newer, item.localVersionName, item.localVersionCode, item.remoteVersionCode)

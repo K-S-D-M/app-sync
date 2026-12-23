@@ -123,7 +123,7 @@ AppSync CLI — 手机本地命令行工具（覆盖 App 全部操作）
 
 【设置与服务】
   settings                        查看当前设置（主题、端口、服务开关、本机 IP；不返回 token）
-  settings set <k=v> [...]        修改设置：theme=SYSTEM|LIGHT|DARK / language=SYSTEM|ZH_CN|ZH_TW|EN / port=1145 /
+  settings set <k=v> [...]        修改设置：theme=SYSTEM|LIGHT|DARK / language=SYSTEM|ZH_CN|ZH_TW|EN / ignore=<包名> / unignore=<包名> / port=1145 /
                                   agentEnabled=true|false / rotateToken=true
   service restart                 重启后台服务（改端口/token 后生效）
   service stop                    停止后台服务
