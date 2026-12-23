@@ -91,6 +91,8 @@
 
 > 每次功能 / 设置 / 接口更新，必须同步更新对应文档与命令行，详见 [AGENT_API.md](AGENT_API.md) §2.7。
 > 新增设置项 → `cli/appsync` 的 `settings` 子命令 + `CLI.md` + `AGENT_API.md`；新增接口 → `AGENT_API.md` + `CLI.md`。
+>
+> **分支约定**：仓库采用 `main` 单主干（无 `dev` 分支）；文档类改动可直接合入 `main`，功能/代码改动经确认后构建发布，GitHub Actions 仅监听 `main`。
 
 ### 目录结构
 
