@@ -1,6 +1,7 @@
 package com.lh.appsync
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +28,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogScreen(onBack: () -> Unit) {
+    BackHandler(enabled = true) { onBack() }
     val ctx = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf<AppLogger.Level?>(null) }

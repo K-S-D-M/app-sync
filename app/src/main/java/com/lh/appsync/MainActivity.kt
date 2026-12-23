@@ -167,6 +167,17 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         )
     }
 
+    // 兜底：任何全屏子页（日志 / 引导 / 扫码 / 对比）打开时，系统返回键一律回到 App 主页，
+    // 绝不直接退出 Activity 回到桌面。子页自身也注册了 BackHandler，两处幂等。
+    BackHandler(enabled = showHelp || showLogs || qrScanning || compareDevice != null) {
+        when {
+            showHelp -> showHelp = false
+            showLogs -> showLogs = false
+            qrScanning -> vm.stopQrScan()
+            compareDevice != null -> vm.closeCompare()
+        }
+    }
+
     if (showHelp) {
         HelpScreen { showHelp = false }
         return
