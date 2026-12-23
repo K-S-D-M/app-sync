@@ -76,60 +76,63 @@ class AgentHttpServer(
     }
 
     private suspend fun handleClient(client: java.net.Socket) {
-        client.use { sock ->
-            runCatching {
-                sock.soTimeout = 120_000
-                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
-                val requestLine = reader.readLine() ?: return@use
-                val parts = requestLine.split(" ")
-                if (parts.size < 2) {
-                    writeResponse(sock, 400, JSONObject().put("ok", false).put("error", "bad request"))
-                    return@use
-                }
-                val method = parts[0].uppercase()
-                val rawTarget = parts[1]
-                val qIdx = rawTarget.indexOf('?')
-                val path = if (qIdx >= 0) rawTarget.substring(0, qIdx) else rawTarget
-                val query = if (qIdx >= 0) parseQuery(rawTarget.substring(qIdx + 1)) else emptyMap()
+        val sock = client
+        try {
+            sock.soTimeout = 120_000
+            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
+            val requestLine = reader.readLine() ?: return
+            val parts = requestLine.split(" ")
+            if (parts.size < 2) {
+                writeResponse(sock, 400, JSONObject().put("ok", false).put("error", "bad request"))
+                return
+            }
+            val method = parts[0].uppercase()
+            val rawTarget = parts[1]
+            val qIdx = rawTarget.indexOf('?')
+            val path = if (qIdx >= 0) rawTarget.substring(0, qIdx) else rawTarget
+            val query = if (qIdx >= 0) parseQuery(rawTarget.substring(qIdx + 1)) else emptyMap()
 
-                val headers = HashMap<String, String>()
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (line.isEmpty()) break
-                    val c = line.indexOf(':')
-                    if (c > 0) headers[line.substring(0, c).trim().lowercase()] = line.substring(c + 1).trim()
+            val headers = HashMap<String, String>()
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isEmpty()) break
+                val c = line.indexOf(':')
+                if (c > 0) headers[line.substring(0, c).trim().lowercase()] = line.substring(c + 1).trim()
+            }
+            val bodyLen = headers["content-length"]?.toIntOrNull() ?: 0
+            val body = if (bodyLen > 0 && bodyLen <= 4 * 1024 * 1024) {
+                val buf = CharArray(bodyLen)
+                var read = 0
+                while (read < bodyLen) {
+                    val n = reader.read(buf, read, bodyLen - read)
+                    if (n < 0) break
+                    read += n
                 }
-                val bodyLen = headers["content-length"]?.toIntOrNull() ?: 0
-                val body = if (bodyLen > 0 && bodyLen <= 4 * 1024 * 1024) {
-                    val buf = CharArray(bodyLen)
-                    var read = 0
-                    while (read < bodyLen) {
-                        val n = reader.read(buf, read, bodyLen - read)
-                        if (n < 0) break
-                        read += n
-                    }
-                    String(buf, 0, read)
-                } else ""
+                String(buf, 0, read)
+            } else ""
 
-                // 鉴权：Authorization: Bearer <token> 或 ?token=<token>
-                val auth = headers["authorization"] ?: ""
-                val bearer = auth.removePrefix("Bearer ").removePrefix("bearer ").trim()
-                val tokenOk = bearer == token || query["token"] == token
-                if (!tokenOk) {
-                    AppLogger.w("AgentApi", "鉴权失败：$method $path")
-                    writeResponse(sock, 401, JSONObject().put("ok", false).put("error", "unauthorized: 需要 Bearer token"))
-                    return@use
-                }
+            // 鉴权：Authorization: Bearer <token> 或 ?token=<token>
+            val auth = headers["authorization"] ?: ""
+            val bearer = auth.removePrefix("Bearer ").removePrefix("bearer ").trim()
+            val tokenOk = bearer == token || query["token"] == token
+            if (!tokenOk) {
+                AppLogger.w("AgentApi", "鉴权失败：$method $path")
+                writeResponse(sock, 401, JSONObject().put("ok", false).put("error", "unauthorized: 需要 Bearer token"))
+                return
+            }
 
-                val jsonBody = runCatching { if (body.isBlank()) JSONObject() else JSONObject(body) }.getOrNull()
-                    ?: JSONObject()
-                val (code, result) = dispatch(method, path, query, jsonBody)
-                writeResponse(sock, code, result)
-            } catch (e: Exception) {
-                AppLogger.w("AgentApi", "请求处理异常：${e.message}")
-                runCatching {
-                    writeResponse(sock, 500, JSONObject().put("ok", false).put("error", e.message ?: "internal error"))
-                }
+            val jsonBody = runCatching { if (body.isBlank()) JSONObject() else JSONObject(body) }.getOrNull()
+                ?: JSONObject()
+            val (code, result) = dispatch(method, path, query, jsonBody)
+            writeResponse(sock, code, result)
+        } catch (e: Exception) {
+            AppLogger.w("AgentApi", "请求处理异常：${e.message}")
+            try {
+                writeResponse(sock, 500, JSONObject().put("ok", false).put("error", e.message ?: "internal error"))
+            } catch (_: Exception) {
+            }
+        } finally {
+            try { sock.close() } catch (_: Exception) {
             }
         }
     }
@@ -192,7 +195,7 @@ class AgentHttpServer(
                     val results = JSONArray()
                     var okCount = 0
                     found.filterNot { it.isSelf }.forEach { f ->
-                        val info = runCatching { adb.connect(f.ip, f.port) }.getOrNull()
+                        val info = try { adb.connect(f.ip, f.port) } catch (_: Exception) { null }
                         if (info != null) okCount++
                         results.put(JSONObject()
                             .put("ip", f.ip)
@@ -212,7 +215,7 @@ class AgentHttpServer(
                     val port = body.optInt("port", 5555)
                     if (host.isBlank()) 400 to JSONObject().put("ok", false).put("error", "host 不能为空")
                     else {
-                        val info = runCatching { adb.connect(host, port) }.getOrNull()
+                        val info = try { adb.connect(host, port) } catch (_: Exception) { null }
                         AppLogger.log(
                             if (info != null) AppLogger.Level.I else AppLogger.Level.W,
                             "AgentApi", "测试连接 $host:$port → ${if (info != null) "成功 ${info.marketName.ifBlank { info.model }}" else "失败"}",

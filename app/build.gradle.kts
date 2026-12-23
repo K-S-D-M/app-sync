@@ -18,8 +18,11 @@ android {
         applicationId = "com.lh.appsync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.7.4"
+        versionCode = 24
+        versionName = "1.7.5"
+        // 只打 64 位 ARM：现代安卓机全支持，可剔除 conscrypt 等库多余的 x86/x86_64/armeabi-v7a
+        // 原生库，APK 从约 11MB 降到约 5MB；第三方依赖的 so 也统一受此过滤约束
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     signingConfigs {
