@@ -91,6 +91,9 @@ object AppUpdate {
      * 任一不过都删掉文件并返回失败，绝不调安装器。
      */
     fun downloadApk(release: Release, onProgress: (Int) -> Unit): DownloadResult {
+        if (!BuildConfig.SELF_UPDATE) {
+            return DownloadResult.Failed("此版本（F-Droid）不支持应用内下载更新，请通过商店或发布页更新")
+        }
         val expectedSha = release.sha256
             ?: return DownloadResult.Failed("更新日志未声明 SHA-256 哈希，已拒绝自动安装，请去发布页手动下载")
         val downloadUrl = release.downloadUrl

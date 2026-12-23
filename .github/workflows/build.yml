@@ -6,7 +6,9 @@ on:
     paths-ignore: ['**.md', '.gitignore']
   workflow_dispatch:
 
-# 同一分支有新推送时，取消还在跑的旧构建，避免重复占用
+permissions:
+  contents: read
+
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -15,25 +17,23 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # 先跑纯 JVM 单元测试（失败直接挡住发布）
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      # 签名 Secret 缺失时给出明确报错，而不是在签名阶段抛难懂的异常
       - name: Check signing secrets
         env:
           SIGN_KEY: ${{ secrets.KEY }}
@@ -64,17 +64,16 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASS }}
         run: ./gradlew assembleRelease --stacktrace
 
-      # 输出 APK 的 SHA-256，方便下载后核对完整性（写进 Artifact 与构建日志）
       - name: Compute APK checksum
         run: |
           cd app/build/outputs/apk/release
           ls -l *.apk
-          sha256sum *.apk | tee SHA256SUMS.txt
+          sha256sum app-release.apk | tee SHA256SUMS.txt
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-sync-release
           path: |
-            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/release/SHA256SUMS.txt

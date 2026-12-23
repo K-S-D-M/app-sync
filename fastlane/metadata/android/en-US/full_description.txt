@@ -1,0 +1,19 @@
+AppSync solves one concrete problem: apps updated on your main phone should also be updated on your other devices.
+
+On the same WiFi, pick updated apps on the main device and push them to other Android devices over ADB in one tap. You can also compare versions and pull newer apps back from the other device. Everything stays on your LAN: no account, no cloud, no third-party server.
+
+Features:
+- App list (third-party/system/all) with search and multi-device targets
+- Pending inbox: compare all enabled devices, sync only what is outdated, with an exclude list
+- Byte-level progress: sent/total, percent, speed, ETA, then "installing on peer"
+- Preflight checks: skip same/newer versions, check ABI, free space and signatures
+- Concurrent pushes to multiple devices; stop interrupts the current transfer
+- LAN discovery with ADB verification; QR wireless-debugging pairing (Android 11+)
+- Automatic port recovery via mDNS and stable device identity
+- Two-way compare page: push newer, pull newer
+- Agent HTTP API and on-device CLI for AI agents / Termux (token auth)
+- Foreground service with progress notification while syncing
+
+Privacy: no account, no analytics, no ads. Apps only travel over your LAN; only the update check contacts GitHub Releases (the F-Droid build has no in-app update download). Use ADB and the Agent API only on trusted WiFi.
+
+License: Apache-2.0. Homepage: https://github.com/K-S-D-M/app-sync

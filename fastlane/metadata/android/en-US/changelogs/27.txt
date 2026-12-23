@@ -1,0 +1,5 @@
+1.8.0:
+- Security: token required even on loopback, confirm full sync, update hash+signature verification
+- Byte-level progress, concurrent devices, preflight checks, no-copy transfer
+- Pending inbox, automatic port recovery, new icon
+- Apache-2.0 license; F-Droid / IzzyOnDroid preparation

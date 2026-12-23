@@ -18,11 +18,15 @@ android {
         applicationId = "com.lh.appsync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.7.7"
+        versionCode = 27
+        versionName = "1.8.0"
         // 只打 64 位 ARM：现代安卓机全支持，可剔除 conscrypt 等库多余的 x86/x86_64/armeabi-v7a
         // 原生库，APK 从约 11MB 降到约 5MB；第三方依赖的 so 也统一受此过滤约束
         ndk { abiFilters += listOf("arm64-v8a") }
+        // 发行渠道开关：默认（GitHub 版）保留应用内自更新下载；F-Droid 构建时传
+        // -Pfdroid 禁用自更新（商店政策：不得绕过商店自行下载更新），只提示。
+        // 用属性而非 flavor，避免改变现有 CI 任务名与 APK 输出路径。
+        buildConfigField("boolean", "SELF_UPDATE", if (project.hasProperty("fdroid")) "false" else "true")
     }
 
     signingConfigs {
@@ -82,14 +86,13 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.navigation:navigation-compose:2.8.4")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     // QR 扫码（CameraX + ZXing 解码）
     implementation("androidx.camera:camera-core:1.4.0")
