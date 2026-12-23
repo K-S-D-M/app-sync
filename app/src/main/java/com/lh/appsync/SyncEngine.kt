@@ -46,12 +46,11 @@ class SyncEngine(
      * 而且异常会把已经装好的记录一起丢掉。现在改为：置位后在每个应用/设备开始前检查，
      * 跳出循环并把【已经完成的记录】正常返回给调用方写入历史。
      */
-    @Volatile
-    private var stopRequested = false
-
-    fun requestStop() { stopRequested = true }
-    fun clearStop() { stopRequested = false }
-    fun isStopRequested(): Boolean = stopRequested
+    // 停止标记与全局锁统一走 SyncCoordinator，UI / Agent 任一入口停止都生效
+    fun requestStop() = SyncCoordinator.requestStop()
+    fun clearStop() = SyncCoordinator.clearStop()
+    fun isStopRequested(): Boolean = SyncCoordinator.isStopRequested()
+    private val stopRequested: Boolean get() = SyncCoordinator.isStopRequested()
 
     suspend fun sync(
         apps: List<AppEntry>,
@@ -59,7 +58,20 @@ class SyncEngine(
         onProgress: (Progress) -> Unit = {},
         onFailure: (FailureNotice) -> Unit = {},
     ): List<SyncRecord> = withContext(Dispatchers.IO) {
-        stopRequested = false
+        if (!SyncCoordinator.tryStart()) throw IllegalStateException("已有同步任务在进行中（UI 或 Agent）")
+        try {
+            syncLocked(apps, devices, onProgress, onFailure)
+        } finally {
+            SyncCoordinator.finish()
+        }
+    }
+
+    private suspend fun syncLocked(
+        apps: List<AppEntry>,
+        devices: List<TargetDevice>,
+        onProgress: (Progress) -> Unit,
+        onFailure: (FailureNotice) -> Unit,
+    ): List<SyncRecord> {
         AppLogger.i("Sync", "开始同步：${apps.size} 个应用 → ${devices.size} 台设备（${devices.joinToString { "${it.name} ${it.host}:${it.port}" }}）")
         val records = mutableListOf<SyncRecord>()
         val statuses = mutableMapOf<String, MutableMap<String, DeviceInstallStatus>>()

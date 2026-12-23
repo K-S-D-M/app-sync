@@ -7,20 +7,18 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.BufferedInputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketException
-import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 轻量 HTTP 服务器（纯 JDK ServerSocket，无第三方依赖），供外部 Agent 通过局域网调用 app-sync 能力。
- * - Bearer token 鉴权（设置页可查看/重置）
- * - 同步任务串行 + 互斥，避免并发推送互相干扰
+ * - Bearer token 鉴权（设置页可查看/重置；回环地址也不免 token，不接受 URL 参数 token）
+ * - 同步任务与 UI 共用 SyncCoordinator 全局锁，避免并发推送互相干扰
  * - 所有处理都在 IO 协程，短连接逐个响应
  */
 class AgentHttpServer(
@@ -36,8 +34,7 @@ class AgentHttpServer(
     private val scanner = AppScanner2(app)
     private val engine = SyncEngine(app)
     private val adb = AdbClient(AdbKeyAssets.keyPair(app))
-    private val syncLock = Any()
-    private var syncing = false
+    private val authLimiter = AuthRateLimiter()
 
     fun start(onError: (String) -> Unit) {
         if (!running.compareAndSet(false, true)) return
@@ -79,52 +76,31 @@ class AgentHttpServer(
         val sock = client
         try {
             sock.soTimeout = 120_000
-            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
-            val requestLine = reader.readLine() ?: return
-            val parts = requestLine.split(" ")
-            if (parts.size < 2) {
-                writeResponse(sock, 400, JSONObject().put("ok", false).put("error", "bad request"))
+            val remoteIp = sock.inetAddress?.hostAddress ?: "unknown"
+            val req = try {
+                HttpRequest.read(BufferedInputStream(sock.getInputStream())) ?: return
+            } catch (e: HttpRequest.HttpError) {
+                writeResponse(sock, e.code, JSONObject().put("ok", false).put("error", e.message ?: "bad request"))
                 return
             }
-            val method = parts[0].uppercase()
-            val rawTarget = parts[1]
-            val qIdx = rawTarget.indexOf('?')
-            val path = if (qIdx >= 0) rawTarget.substring(0, qIdx) else rawTarget
-            val query = if (qIdx >= 0) parseQuery(rawTarget.substring(qIdx + 1)) else emptyMap()
-
-            val headers = HashMap<String, String>()
-            while (true) {
-                val line = reader.readLine() ?: break
-                if (line.isEmpty()) break
-                val c = line.indexOf(':')
-                if (c > 0) headers[line.substring(0, c).trim().lowercase()] = line.substring(c + 1).trim()
-            }
-            val bodyLen = headers["content-length"]?.toIntOrNull() ?: 0
-            val body = if (bodyLen > 0 && bodyLen <= 4 * 1024 * 1024) {
-                val buf = CharArray(bodyLen)
-                var read = 0
-                while (read < bodyLen) {
-                    val n = reader.read(buf, read, bodyLen - read)
-                    if (n < 0) break
-                    read += n
-                }
-                String(buf, 0, read)
-            } else ""
-
-            // 鉴权：本机回环（手机本地 CLI）免 token；局域网调用需 Authorization: Bearer <token> 或 ?token=<token>
-            val isLoopback = sock.inetAddress?.isLoopbackAddress == true
-            val auth = headers["authorization"] ?: ""
-            val bearer = auth.removePrefix("Bearer ").removePrefix("bearer ").trim()
-            val tokenOk = isLoopback || bearer == token || query["token"] == token
-            if (!tokenOk) {
-                AppLogger.w("AgentApi", "鉴权失败：$method $path")
-                writeResponse(sock, 401, JSONObject().put("ok", false).put("error", "unauthorized: 需要 Bearer token"))
+            // 鉴权：所有来源（含本机回环）都必须带 Authorization: Bearer <token>，
+            // 不再接受 ?token=（会进日志/历史）。失败按 IP 限速。
+            if (authLimiter.isLimited(remoteIp)) {
+                AppLogger.w("AgentApi", "鉴权失败限速：$remoteIp ${req.method} ${req.path}")
+                writeResponse(sock, 429, JSONObject().put("ok", false).put("error", "too many auth failures, retry later"))
                 return
             }
-
-            val jsonBody = runCatching { if (body.isBlank()) JSONObject() else JSONObject(body) }.getOrNull()
+            if (!HttpRequest.isAuthorized(req.headers, token)) {
+                val limited = authLimiter.recordFailure(remoteIp)
+                AppLogger.w("AgentApi", "鉴权失败：$remoteIp ${req.method} ${req.path}" + if (limited) "（已触发限速）" else "")
+                writeResponse(sock, if (limited) 429 else 401,
+                    JSONObject().put("ok", false).put("error", "unauthorized: 需要 Authorization: Bearer <token>"))
+                return
+            }
+            authLimiter.recordSuccess(remoteIp)
+            val jsonBody = runCatching { if (req.body.isBlank()) JSONObject() else JSONObject(req.body) }.getOrNull()
                 ?: JSONObject()
-            val (code, result) = dispatch(method, path, query, jsonBody)
+            val (code, result) = dispatch(req.method, req.path, req.query, jsonBody)
             writeResponse(sock, code, result)
         } catch (e: Exception) {
             AppLogger.w("AgentApi", "请求处理异常：${e.message}")
@@ -245,7 +221,7 @@ class AgentHttpServer(
                 p == "/stop" && method == "POST" -> {
                     engine.requestStop()
                     AppLogger.i("AgentApi", "收到停止同步请求")
-                    200 to JSONObject().put("ok", true).put("message", "已请求停止（当前安装项完成后退出）")
+                    200 to JSONObject().put("ok", true).put("message", "已请求停止（正在中断当前传输）")
                 }
 
                 p == "/logs" && method == "GET" -> {
@@ -284,7 +260,6 @@ class AgentHttpServer(
                     .put("theme", store.loadThemeMode().name)
                     .put("agentEnabled", AgentApiConfig.enabled(app))
                     .put("agentPort", AgentApiConfig.port(app))
-                    .put("agentToken", token)
                     .put("localIp", AgentApiConfig.localIp(app) ?: "")
                     .put("serviceRunning", AgentApiService.running)
 
@@ -419,12 +394,16 @@ class AgentHttpServer(
     }
 
     private suspend fun doSync(body: JSONObject): Pair<Int, JSONObject> {
-        synchronized(syncLock) {
-            if (syncing) return 409 to JSONObject().put("ok", false).put("error", "已有同步任务在进行中")
-            syncing = true
+        // 全量同步必须显式确认：不传 packages 且未 confirmAll=true 直接拒绝，防误触发推全部应用
+        val pkgsPre = body.optJSONArray("packages")
+        if ((pkgsPre == null || pkgsPre.length() == 0) && !body.optBoolean("confirmAll", false)) {
+            return 400 to JSONObject().put("ok", false)
+                .put("error", "未指定 packages 时必须传 confirmAll=true 才能全量同步全部第三方应用")
+        }
+        if (SyncCoordinator.isRunning()) {
+            return 409 to JSONObject().put("ok", false).put("error", "已有同步任务在进行中（UI 或 Agent）")
         }
         try {
-            engine.clearStop()
             val allDevices = store.loadDevices().filter { it.enabled }
             val devIds = body.optJSONArray("deviceIds")?.let { arr ->
                 (0 until arr.length()).map { arr.optString(it) }.toSet()
@@ -463,9 +442,10 @@ class AgentHttpServer(
                 .put("total", records.size)
                 .put("stopped", engine.isStopRequested())
                 .put("records", details)
+        } catch (e: IllegalStateException) {
+            return 409 to JSONObject().put("ok", false).put("error", e.message ?: "已有同步任务在进行中")
         } finally {
             SyncService.stop(app)
-            synchronized(syncLock) { syncing = false }
         }
     }
 
@@ -476,7 +456,7 @@ class AgentHttpServer(
         .put("port", port)
         .put("devices", store.loadDevices().size)
         .put("apps", scanner.scan(AppFilter.THIRD_PARTY).size)
-        .put("syncing", syncing)
+        .put("syncing", SyncCoordinator.isRunning())
         .put("localIp", AgentApiConfig.localIp(app))
 
     private suspend fun deviceArray(devices: List<TargetDevice>): JSONArray = JSONArray().apply {
@@ -513,19 +493,6 @@ class AgentHttpServer(
         return out.ifEmpty { listOf(5555) }.toList()
     }
 
-    private fun parseQuery(raw: String): Map<String, String> {
-        val out = HashMap<String, String>()
-        raw.split("&").forEach { pair ->
-            val i = pair.indexOf('=')
-            if (i > 0) {
-                val k = URLDecoder.decode(pair.substring(0, i), "UTF-8")
-                val v = URLDecoder.decode(pair.substring(i + 1), "UTF-8")
-                out[k] = v
-            }
-        }
-        return out
-    }
-
     private fun writeResponse(sock: java.net.Socket, code: Int, json: JSONObject) {
         val reason = when (code) {
             200 -> "OK"
@@ -533,6 +500,10 @@ class AgentHttpServer(
             401 -> "Unauthorized"
             404 -> "Not Found"
             409 -> "Conflict"
+            413 -> "Payload Too Large"
+            414 -> "URI Too Long"
+            429 -> "Too Many Requests"
+            431 -> "Request Header Fields Too Large"
             else -> "Internal Server Error"
         }
         val payload = json.toString().toByteArray(StandardCharsets.UTF_8)

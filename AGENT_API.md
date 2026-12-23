@@ -67,8 +67,9 @@
 2. 记下显示的**访问地址**（如 `http://192.168.43.10:1145`）和 **Bearer Token**；Token 可一键复制或重置（重置后旧 Token 立即失效）。
 3. 服务以 Android 前台服务常驻，通知栏显示「Agent 接口运行中」；关闭开关即停止服务。
 4. 鉴权规则：
-   - **本机回环（`127.0.0.1` / `::1`）免 token**：手机本地直接执行 `appsync` 命令或 `curl http://127.0.0.1:1145/...` 即可，开箱即用。
-   - **局域网（其它设备）调用必须带鉴权**，二选一：请求头 `Authorization: Bearer <token>`（推荐），或 URL 参数 `?token=<token>`。
+   - **所有调用都必须带鉴权，包括本机回环**（`127.0.0.1` / `::1`）：请求头 `Authorization: Bearer <token>`。不再接受 URL 参数 `?token=`（会进日志/历史）。
+   - 手机本地 CLI 的 token 保存：设置页复制后 `printf '%s' '<token>' > ~/.appsync_token && chmod 600 ~/.appsync_token`，或 `export APPSYNC_TOKEN=<token>`。
+   - 鉴权失败按来源 IP 限速（1 分钟内失败超过 10 次返回 `429`）；请求行/请求头/请求体都有大小上限。
 5. 端口默认 `1145`，可在设置页修改（1024–65535）。**仅监听同一 WiFi / 热点局域网**，不放公网。
 
 > 安全提示：该接口等同于「本机 AppSync 的操作权」，Token 只保存在本机，不要外泄；只在可信 WiFi 下开启，用毕可关闭开关。
@@ -82,7 +83,7 @@ AppSync 在本机局域网提供 HTTP 接口：
 - 地址：http://<设置页显示的本机IP>:1145
 - 鉴权：所有请求加请求头 Authorization: Bearer <设置页显示的Token>
 - 当用户说「同步手机的应用」时：先 GET /status 与 GET /devices 确认设备和应用，
-  然后 POST /command，body 为 {"action":"sync_apps"}（可带 packages / deviceIds 指定范围），
+  然后 POST /command，body 为 {"action":"sync_apps","confirmAll":true}（全量须显式确认；也可带 packages / deviceIds 指定范围），
   返回 JSON 中的 success / total / records 即为结果。
 ```
 
@@ -101,12 +102,12 @@ AppSync 在本机局域网提供 HTTP 接口：
 | `GET` | `/apps` | 本机应用列表，`?filter=third_party\|system\|all` | `appsync apps [filter]` |
 | `POST` | `/sync` | **核心：推送应用**，body 见下 | `appsync sync [k=v ...]` |
 | `POST` | `/command` | 语义化命令入口 `{"action":"sync_apps"}`（也支持 `scan` / `stop`） | `appsync command <action>` |
-| `POST` | `/stop` | 请求停止当前同步（当前安装项完成后退出） | `appsync stop` |
+| `POST` | `/stop` | 请求停止当前同步（中断当前传输，已完成记录保留） | `appsync stop` |
 | `GET` | `/logs` | 运行日志，`?limit=100` | `appsync logs [条数]` |
 | `DELETE` | `/logs` | 清空运行日志 | `appsync logs clear` |
 | `GET` | `/history` | 同步历史，`?limit=100` | `appsync history [条数]` |
 | `DELETE` | `/history` | 清空同步历史 | `appsync history clear` |
-| `GET` | `/settings` | 当前设置：主题、端口、服务开关、token、本机 IP、运行状态 | `appsync settings` |
+| `GET` | `/settings` | 当前设置：主题、端口、服务开关、本机 IP、运行状态（**不返回 token**） | `appsync settings` |
 | `POST` | `/settings` | 修改设置，body 见下 | `appsync settings set <k=v>` |
 | `POST` | `/service` | 服务自身控制 `{"action":"restart"\|"stop"}` | `appsync service restart/stop` |
 
@@ -122,7 +123,8 @@ AppSync 在本机局域网提供 HTTP 接口：
 }
 ```
 
-- `packages`：要推送的包名数组；**省略或空数组 = 全部第三方应用**。
+- `packages`：要推送的包名数组；**省略或空数组 = 全部第三方应用，此时必须同时传 `"confirmAll": true`，否则返回 400**。
+- `confirmAll`：全量同步显式确认，防误触发。
 - `deviceIds`：目标设备 ID 数组（可从 `GET /devices` 获取）；**省略或空数组 = 全部已启用设备**。
 - `filter`：`third_party`（默认）或 `all`（含系统应用）。
 - 返回：`{"ok":true,"success":12,"total":13,"stopped":false,"records":[...]}`。
@@ -159,7 +161,7 @@ curl -H "$AUTH" "$HOST/apps"
 
 # 4. 一句话同步全部应用（Agent 最常用）
 curl -H "$AUTH" -H "Content-Type: application/json" \
-  -X POST "$HOST/command" -d '{"action":"sync_apps"}'
+  -X POST "$HOST/command" -d '{"action":"sync_apps","confirmAll":true}'
 
 # 5. 只推送指定应用到指定设备
 curl -H "$AUTH" -H "Content-Type: application/json" \
@@ -186,12 +188,12 @@ curl -H "$AUTH" -H "Content-Type: application/json" -X POST "$HOST/devices" \
 curl -H "$AUTH" -X DELETE "$HOST/devices?id=设备ID"
 ```
 
-> 手机本地执行时可用 `appsync <命令>` 代替以上 `curl`，无需 token；见 `CLI.md`。
+> 手机本地执行时可用 `appsync <命令>` 代替以上 `curl`，同样需要 token（见上文保存方式）；见 `CLI.md`。
 
 ### 2.6 实现说明
 
 - 纯 JDK `ServerSocket` 实现，无第三方 HTTP 库依赖；`AgentApiService`（前台服务保活）承载 `AgentHttpServer`。
-- 同步任务串行互斥：已有同步在进行时返回 `409 Conflict`，避免并发推送互相干扰。
+- 同步任务与 UI 共用全局锁（SyncCoordinator）：已有同步在进行时返回 `409 Conflict`；任一入口的停止都会中断当前传输。
 - 同步过程复用 `SyncEngine` / `DeviceStore` / `AppScanner2` / `AdbClient`，与 UI 完全解耦，同步结果同样写入历史与运行日志。
 - 参考的类似开源项目：`Cazriel/mcp-server`（Android 端本地 MCP HTTP 服务）、`termux-mcp`、`agent-droid-bridge`；本实现选择更轻量的自定义 REST 风格，专供 AppSync 自身能力。
 
@@ -220,12 +222,12 @@ curl -H "$AUTH" -X DELETE "$HOST/devices?id=设备ID"
 ```sh
 pkg install -y curl
 cp cli/appsync "$PREFIX/bin/" && chmod +x "$PREFIX/bin/appsync"
-appsync sync          # 同步全部应用
+appsync sync --yes    # 同步全部应用（全量须显式确认）
 appsync settings set theme=DARK
 appsync scan          # 扫描并验证可用设备
 ```
 
-本机回环（`127.0.0.1`）免 token，命令覆盖扫描/连接/设备增删改/同步/停止/设置/日志/历史/服务控制全部操作，返回 JSON。完整命令表与「意图 → 命令」映射见 **`CLI.md`**。
+本机回环同样需要 token（`~/.appsync_token` 或 `APPSYNC_TOKEN`），命令覆盖扫描/连接/设备增删改/同步/停止/设置/日志/历史/服务控制全部操作，返回 JSON。完整命令表与「意图 → 命令」映射见 **`CLI.md`**。
 
 ---
 

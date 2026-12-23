@@ -1,7 +1,9 @@
 #!/usr/bin/env sh
 # AppSync 命令行工具（手机本地执行，如 Termux）
 # 通过本机 127.0.0.1 调用 AppSync 后台服务，实现全部操作。
-# 本机回环免鉴权；如需从其它设备调用，设置 APPSYNC_HOST / APPSYNC_TOKEN。
+# 所有调用（含本机回环）都必须带 token：从 App 设置页复制后二选一保存——
+#   export APPSYNC_TOKEN=<token>，或 printf '%s' '<token>' > ~/.appsync_token && chmod 600 ~/.appsync_token
+# 也可用 APPSYNC_TOKEN_FILE 指定 token 文件路径。token 只存本机，不要写进仓库/脚本。
 #
 # 安装：cp appsync "$PREFIX/bin/" && chmod +x "$PREFIX/bin/appsync"
 # 用法：appsync <命令> [参数]；appsync help 查看全部命令
@@ -11,21 +13,29 @@ set -u
 HOST="${APPSYNC_HOST:-127.0.0.1}"
 PORT="${APPSYNC_PORT:-1145}"
 TOKEN="${APPSYNC_TOKEN:-}"
+TOKEN_FILE="${APPSYNC_TOKEN_FILE:-$HOME/.appsync_token}"
+if [ -z "$TOKEN" ] && [ -f "$TOKEN_FILE" ]; then TOKEN=$(cat "$TOKEN_FILE"); fi
 BASE="http://$HOST:$PORT"
 
 # ---------- 基础 HTTP 工具 ----------
-# 构造鉴权头：本机回环可省略，但带上也无妨
+# 构造鉴权头：回环也不免 token
 auth_header() {
-    if [ -n "$TOKEN" ]; then
-        printf 'Authorization: Bearer %s' "$TOKEN"
-    else
-        printf 'X-Local: 1'
+    printf 'Authorization: Bearer %s' "$TOKEN"
+}
+require_token() {
+    if [ -z "$TOKEN" ]; then
+        echo '错误：未设置 token。请在 App 设置页「Agent 外部接口」复制 token 后执行：' >&2
+        echo "  printf '%s' '<token>' > ~/.appsync_token && chmod 600 ~/.appsync_token" >&2
+        echo '或 export APPSYNC_TOKEN=<token>' >&2
+        return 1
     fi
+    return 0
 }
 
 # 检查服务是否可达
 check_alive() {
-    if ! curl -s -o /dev/null --connect-timeout 2 "$BASE/health" 2>/dev/null; then
+    require_token || return 1
+    if ! curl -s -o /dev/null --connect-timeout 2 -H "$(auth_header)" "$BASE/health" 2>/dev/null; then
         echo '错误：连不上 AppSync 服务（'"$BASE"'）' >&2
         echo '请确认：1) App 设置页已开启「Agent 外部接口」 2) 端口一致（默认 1145，可用 APPSYNC_PORT 指定）' >&2
         return 1
@@ -75,7 +85,7 @@ usage() {
 AppSync CLI — 手机本地命令行工具（覆盖 App 全部操作）
 
 用法：appsync <命令> [参数]
-环境变量：APPSYNC_HOST（默认 127.0.0.1）、APPSYNC_PORT（默认 1145）、APPSYNC_TOKEN（本机回环可省略）
+环境变量：APPSYNC_HOST（默认 127.0.0.1）、APPSYNC_PORT（默认 1145）、APPSYNC_TOKEN 或 ~/.appsync_token 文件（必需，回环也不免）
 
 【状态与帮助】
   status                          查看服务状态、设备数、应用数、本机 IP
@@ -96,7 +106,7 @@ AppSync CLI — 手机本地命令行工具（覆盖 App 全部操作）
 
 【应用与同步】
   apps [third_party|system|all]   列出本机应用（默认 third_party）
-  sync [k=v ...]                  同步/发送应用（packages=a,b / deviceIds=x,y / filter=...）
+  sync [k=v ...]                  同步/发送应用（packages=a,b / deviceIds=x,y / filter=...；全量须 confirmAll=true 或 --yes）
   command <action>                语义命令：sync_apps / scan / stop
   stop                            请求停止当前同步
 
@@ -107,7 +117,7 @@ AppSync CLI — 手机本地命令行工具（覆盖 App 全部操作）
   history clear                   清空历史
 
 【设置与服务】
-  settings                        查看当前设置（主题、端口、服务开关、token、本机 IP）
+  settings                        查看当前设置（主题、端口、服务开关、本机 IP；不返回 token）
   settings set <k=v> [...]        修改设置：theme=SYSTEM|LIGHT|DARK / port=1145 /
                                   agentEnabled=true|false / rotateToken=true
   service restart                 重启后台服务（改端口/token 后生效）
@@ -116,7 +126,7 @@ AppSync CLI — 手机本地命令行工具（覆盖 App 全部操作）
 【示例】
   appsync scan
   appsync devices add 192.168.43.1 5555 热点主机
-  appsync sync
+  appsync sync --yes              # 全量同步（显式确认）
   appsync sync packages=com.foo.bar deviceIds=<ID>
   appsync settings set theme=DARK port=1146
 EOF
@@ -187,6 +197,19 @@ case "$CMD" in
         ;;
     sync)
         JSON=''
+        HAS_PACKAGES=0
+        CONFIRM_ALL=0
+        for kv in "$@"; do
+            case "$kv" in
+                --yes) CONFIRM_ALL=1 ;;
+                confirmAll=true) CONFIRM_ALL=1 ;;
+                packages=*) HAS_PACKAGES=1 ;;
+            esac
+        done
+        if [ "$HAS_PACKAGES" = 0 ] && [ "$CONFIRM_ALL" = 0 ]; then
+            echo '错误：全量同步全部第三方应用需要显式确认：appsync sync --yes（或 confirmAll=true）；只推指定应用用 packages=a,b' >&2
+            exit 2
+        fi
         for kv in "$@"; do
             k="${kv%%=*}"; v="${kv#*=}"
             case "$k" in
@@ -208,14 +231,26 @@ case "$CMD" in
                 filter)
                     [ -n "$JSON" ] && JSON="$JSON,"
                     JSON="$JSON\"filter\":\"$v\"" ;;
+                confirmAll)
+                    [ -n "$JSON" ] && JSON="$JSON,"
+                    JSON="$JSON\"confirmAll\":$([ "$v" = true ] && echo true || echo false)" ;;
+                --yes) ;;
                 *) echo "忽略未知参数：$k" >&2 ;;
             esac
         done
         check_alive && post '/sync' "{$JSON}"
         ;;
-    command)
-        ACTION="${1:?用法：appsync command <sync_apps|scan|stop>}"
-        check_alive && post '/command' "{\"action\":\"$ACTION\"}"
+        command)
+        ACTION="${1:?用法：appsync command <sync_apps|scan|stop> [confirmAll=true]}"
+        if [ "$ACTION" = sync_apps ] && [ "${2:-}" != "confirmAll=true" ] && [ "${2:-}" != "--yes" ]; then
+            echo '错误：command sync_apps 是全量同步，需要显式确认：appsync command sync_apps confirmAll=true' >&2
+            exit 2
+        fi
+        if [ "${2:-}" = "confirmAll=true" ] || [ "${2:-}" = "--yes" ]; then
+            check_alive && post '/command' "{\"action\":\"$ACTION\",\"confirmAll\":true}"
+        else
+            check_alive && post '/command' "{\"action\":\"$ACTION\"}"
+        fi
         ;;
     stop)
         check_alive && post '/stop' '{}'

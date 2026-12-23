@@ -1,6 +1,8 @@
 package com.lh.appsync
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -14,10 +16,15 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 /**
  * 项目主页、版本更新检查与应用内下载安装。
  * 检查与下载均支持 GitHub 直连 + 国内镜像自动回退；仅访问公开仓库的 releases/latest。
+ * 安全校验：Release 只附 APK，SHA-256 写在更新日志末尾（固定格式
+ * `SHA256 (app-release.apk): <64位hex>`）。下载后必须同时通过哈希、包名、
+ * 版本号、签名证书四项校验才调安装器；日志里解析不到哈希时拒绝自动安装
+ * （含旧版本 Release），提示去发布页手动下载，避免镜像篡改。
  */
 object AppUpdate {
     const val PROJECT_URL = "https://github.com/K-S-D-M/app-sync"
@@ -32,7 +39,16 @@ object AppUpdate {
     )
     private val DOWNLOAD_PREFIXES = listOf("", "https://gh-proxy.com/", "https://ghproxy.net/")
 
-    data class Release(val version: String, val url: String, val downloadUrl: String, val notes: String)
+    data class Release(
+        val version: String,
+        val url: String,
+        val downloadUrl: String,
+        val notes: String,
+        /** APK 文件名（Release 资产名），用于匹配日志末尾的哈希行 */
+        val apkName: String = "app-release.apk",
+        /** 更新日志末尾声明的 APK SHA-256（小写 hex）；null 表示日志未声明 */
+        val sha256: String? = null,
+    )
 
     sealed interface CheckResult {
         data class Update(val release: Release) : CheckResult
@@ -56,9 +72,11 @@ object AppUpdate {
                 if (tag.isEmpty()) { lastErr = "无法解析版本号"; continue }
                 val url = obj.optString("html_url", RELEASES_URL).ifBlank { RELEASES_URL }
                 val notes = obj.optString("body", "").trim()
-                val dl = findApkUrl(obj.optJSONArray("assets"))
-                    ?: "$RELEASE_DOWNLOAD/v$tag/app-release.apk"
-                if (isNewer(tag, currentVersion)) return CheckResult.Update(Release(tag, url, dl, notes))
+                val asset = findApkAsset(obj.optJSONArray("assets"))
+                val dl = asset?.second ?: "$RELEASE_DOWNLOAD/v$tag/app-release.apk"
+                val apkName = asset?.first ?: "app-release.apk"
+                val sha = parseReleaseSha256(notes, apkName)
+                if (isNewer(tag, currentVersion)) return CheckResult.Update(Release(tag, url, dl, notes, apkName, sha))
                 return CheckResult.UpToDate
             } catch (e: Exception) {
                 lastErr = e.message ?: e.javaClass.simpleName
@@ -67,8 +85,15 @@ object AppUpdate {
         return CheckResult.Error(lastErr)
     }
 
-    /** 同步下载 APK，多源回退；onProgress 回调 0..100；需在 Dispatchers.IO 中调用 */
-    fun downloadApk(downloadUrl: String, onProgress: (Int) -> Unit): DownloadResult {
+    /**
+     * 同步下载 APK 并校验，多源回退；onProgress 回调 0..100；需在 Dispatchers.IO 中调用。
+     * 校验顺序：日志哈希存在 → 下载 → SHA-256 一致 → 包名/版本/签名与当前应用一致。
+     * 任一不过都删掉文件并返回失败，绝不调安装器。
+     */
+    fun downloadApk(release: Release, onProgress: (Int) -> Unit): DownloadResult {
+        val expectedSha = release.sha256
+            ?: return DownloadResult.Failed("更新日志未声明 SHA-256 哈希，已拒绝自动安装，请去发布页手动下载")
+        val downloadUrl = release.downloadUrl
         val dir = updateDir() ?: return DownloadResult.Failed("无法创建下载目录")
         var lastErr = "下载失败"
         for (prefix in DOWNLOAD_PREFIXES) {
@@ -106,6 +131,22 @@ object AppUpdate {
                 fis.close()
                 if (got < 2 || header[0] != 0x50.toByte() || header[1] != 0x4B.toByte()) {
                     lastErr = "下载内容不是有效安装包"
+                    tmp.delete()
+                    continue
+                }
+                // 哈希校验：与更新日志末尾声明的 SHA-256 比对（镜像源同样要过这一关）
+                val actualSha = sha256Hex(tmp)
+                if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                    lastErr = "SHA-256 校验失败（期望 $expectedSha，实际 $actualSha），已拒绝安装"
+                    AppLogger.w("AppUpdate", lastErr)
+                    tmp.delete()
+                    continue
+                }
+                // 包名 / 版本 / 签名校验：必须是本应用的新版本且与当前签名一致
+                val verifyErr = verifyPackage(tmp, release)
+                if (verifyErr != null) {
+                    lastErr = verifyErr
+                    AppLogger.w("AppUpdate", verifyErr)
                     tmp.delete()
                     continue
                 }
@@ -183,16 +224,85 @@ object AppUpdate {
         }
     }
 
-    private fun findApkUrl(assets: org.json.JSONArray?): String? {
+    /** 在 Release 资产里找 APK，返回 文件名 to 下载地址 */
+    private fun findApkAsset(assets: org.json.JSONArray?): Pair<String, String>? {
         if (assets == null) return null
         for (i in 0 until assets.length()) {
             val a = assets.optJSONObject(i) ?: continue
             val name = a.optString("name", "")
             if (name.endsWith(".apk", ignoreCase = true)) {
-                return a.optString("browser_download_url", "").ifBlank { null }
+                val url = a.optString("browser_download_url", "").ifBlank { null } ?: continue
+                return name to url
             }
         }
         return null
+    }
+
+    /**
+     * 解析更新日志末尾的哈希行。约定固定格式（发版时写在日志最后）：
+     *   SHA256 (app-release.apk): <64位hex>
+     * 也兼容不带文件名的 `SHA256: <hex>`。带文件名时必须与 APK 资产名一致才采信。
+     */
+    fun parseReleaseSha256(notes: String, apkName: String): String? {
+        val withName = Regex("""(?im)^\s*SHA-?256\s*\(\s*([^)]+?)\s*\)\s*[:：]\s*([0-9a-fA-F]{64})\s*$""")
+        withName.findAll(notes).forEach { m ->
+            if (m.groupValues[1].trim().equals(apkName, ignoreCase = true)) {
+                return m.groupValues[2].lowercase()
+            }
+        }
+        val plain = Regex("""(?im)^\s*SHA-?256\s*[:：]\s*([0-9a-fA-F]{64})\s*$""")
+        return plain.find(notes)?.groupValues?.get(1)?.lowercase()
+    }
+
+    /** 计算文件 SHA-256（小写 hex） */
+    fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    /** 校验下载包的包名、版本号、签名证书；通过返回 null，否则返回中文失败原因。 */
+    private fun verifyPackage(apk: File, release: Release): String? {
+        val ctx = App.instance ?: return "无法校验安装包（应用上下文不可用）"
+        val pm = ctx.packageManager
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val archive = runCatching { pm.getPackageArchiveInfo(apk.absolutePath, flags) }.getOrNull()
+            ?: return "无法解析下载的安装包，已拒绝安装"
+        if (archive.packageName != ctx.packageName) {
+            return "安装包包名不符（${archive.packageName}），已拒绝安装"
+        }
+        val archiveVersion = (archive.versionName ?: "").removePrefix("v").removePrefix("V")
+        if (archiveVersion != release.version) {
+            return "安装包版本不符（包内 $archiveVersion，日志 ${release.version}），已拒绝安装"
+        }
+        val current = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(ctx.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                @Suppress("DEPRECATION") pm.getPackageInfo(ctx.packageName, flags)
+            }
+        }.getOrNull() ?: return "无法读取当前应用签名，已拒绝安装"
+        val archiveCerts = signingCertDigests(archive)
+        val currentCerts = signingCertDigests(current)
+        if (archiveCerts.isEmpty() || currentCerts.isEmpty() || archiveCerts != currentCerts) {
+            return "安装包签名与当前应用不一致，已拒绝安装"
+        }
+        return null
+    }
+
+    private fun signingCertDigests(info: android.content.pm.PackageInfo): Set<String> {
+        val signers = info.signingInfo?.apkContentsSigners ?: return emptySet()
+        return signers.map { sig ->
+            MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }.toSet()
     }
 
     /** 纯 JVM 版本号比较：a 是否高于 b（形如 1.7.6，可带 v 前缀） */

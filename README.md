@@ -64,6 +64,7 @@
 - 如果某台目标手机曾与旧版本配对过，建议在它上面重置无线调试 / 清除已授权的 ADB 密钥，
   旧公钥就不会继续被信任。
 - ADB 连接本身是局域网明文 TCP（`adb tcpip` 的固有特性），只应在可信 WiFi 下使用。
+- Agent HTTP 接口所有调用（含本机回环）都必须带 Bearer token，不接受 URL 参数 token；全量同步必须显式确认。应用内更新下载后校验更新日志末尾声明的 SHA-256 与包名/版本/签名，解析不到哈希时拒绝自动安装。
 
 ### 何时需要重新连接
 
@@ -211,3 +212,11 @@ local network — no account, no cloud, no third-party server.
 | `androidx.datastore` | Persistence for devices and history |
 | `org.conscrypt:conscrypt-android` | TLS 1.3 keying material for pairing |
 | CameraX + ZXing | QR pairing scan |
+
+### 开源协议
+
+本项目以 [Apache License 2.0](LICENSE) 开源（Copyright 2026 K-S-D-M），第三方库与出处见 [NOTICE](NOTICE)。
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

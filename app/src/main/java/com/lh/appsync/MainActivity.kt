@@ -1020,7 +1020,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
         downloadProgress = 0
         scope.launch {
             val r = withContext(Dispatchers.IO) {
-                AppUpdate.downloadApk(release.downloadUrl) { p -> downloadProgress = p }
+                AppUpdate.downloadApk(release) { p -> downloadProgress = p }
             }
             downloading = false
             when (r) {

@@ -96,7 +96,7 @@ fun AgentApiSection() {
                     IconButton(onClick = { confirmReset = true }) { Icon(Icons.Default.Refresh, "重置 Token", Modifier.size(18.dp)) }
                 }
                 Text(
-                    "例：curl -H \"Authorization: Bearer $token\" -X POST $addr/command -H \"Content-Type: application/json\" -d '{\"action\":\"sync_apps\"}'",
+                    "例：curl -H \"Authorization: Bearer $token\" -X POST $addr/command -H \"Content-Type: application/json\" -d '{\"action\":\"sync_apps\",\"confirmAll\":true}'",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -112,7 +112,7 @@ fun AgentApiSection() {
                 enabled = !running,
             )
             Text(
-                "开启后同一局域网内的 Agent 可调用扫描/连接/同步/日志等接口；token 仅本机保存，重置后旧 token 立即失效。详见项目 AGENT_API.md。",
+                "开启后同一局域网内的 Agent 可调用扫描/连接/同步/日志等接口；所有调用（含本机 CLI）都必须带 token，CLI 请把 token 存到 ~/.appsync_token（chmod 600）。重置后旧 token 立即失效。详见项目 AGENT_API.md。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

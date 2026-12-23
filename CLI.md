@@ -8,7 +8,7 @@
 
 `appsync` 是一个运行在**手机本地终端**（Termux 等）的命令行工具，通过 `127.0.0.1:1145` 调用 AppSync App 的后台服务。所有命令返回 JSON，便于 Agent 解析。
 
-- **本机回环免鉴权**：在手机本地执行 `appsync ...` 无需 token，开箱即用。
+- **回环也需要 token**：在 App 设置页复制 token 后保存一次：`printf '%s' '<token>' > ~/.appsync_token && chmod 600 ~/.appsync_token`（或 `export APPSYNC_TOKEN=<token>`）。token 只存本机，不要写进仓库或脚本。
 - **前置条件**：App 设置页 →「Agent 外部接口」已开启（默认端口 1145）。若改过端口，用 `APPSYNC_PORT=新端口 appsync ...` 或 `export APPSYNC_PORT=新端口`。
 
 ## 2. 安装
@@ -27,7 +27,7 @@ appsync help
 ## 3. Agent 调用约定
 
 - 每条命令形如 `appsync <命令> [参数]`，stdout 输出一行 JSON（`"ok":true` 表示成功）。
-- 环境变量：`APPSYNC_HOST`（默认 `127.0.0.1`）、`APPSYNC_PORT`（默认 `1145`）、`APPSYNC_TOKEN`（本机可省略）。
+- 环境变量：`APPSYNC_HOST`（默认 `127.0.0.1`）、`APPSYNC_PORT`（默认 `1145`）、`APPSYNC_TOKEN` / `APPSYNC_TOKEN_FILE`（默认读 `~/.appsync_token`，必需）。
 - 若输出含 `"错误：连不上 AppSync 服务"`，说明服务未开启或端口不符。
 - 同步类命令耗时可能较长（逐台安装），脚本已把超时放宽到 600 秒。
 
@@ -59,10 +59,10 @@ appsync help
 | 命令 | 作用 |
 |---|---|
 | `appsync apps [third_party\|system\|all]` | 列出本机应用（含 `packageName`） |
-| `appsync sync` | 同步全部第三方应用到全部已启用设备 |
+| `appsync sync --yes` | 同步全部第三方应用到全部已启用设备（全量须显式确认，`confirmAll=true` 亦可） |
 | `appsync sync packages=a.b,c.d deviceIds=ID1,ID2` | 只推送指定应用到指定设备 |
 | `appsync sync filter=all` | 含系统应用一起同步 |
-| `appsync command sync_apps` | 语义命令，等价于 `sync`，便于自然语言意图对接 |
+| `appsync command sync_apps confirmAll=true` | 语义命令，全量同步须显式确认 |
 | `appsync stop` | 请求停止当前同步 |
 
 ### 日志与历史
@@ -76,7 +76,7 @@ appsync help
 ### 设置与服务
 | 命令 | 作用 |
 |---|---|
-| `appsync settings` | 查看当前设置（主题、端口、服务开关、token、本机 IP） |
+| `appsync settings` | 查看当前设置（主题、端口、服务开关、本机 IP；不返回 token） |
 | `appsync settings set theme=SYSTEM\|LIGHT\|DARK` | 更改主题 |
 | `appsync settings set port=1146` | 更改服务端口（自动重启服务） |
 | `appsync settings set agentEnabled=true\|false` | 开启 / 关闭后台服务 |
@@ -87,7 +87,7 @@ appsync help
 
 | 用户/Agent 意图 | 执行命令 |
 |---|---|
-| 「把手机应用同步到其它设备」 | `appsync sync` |
+| 「把手机应用同步到其它设备」 | `appsync sync --yes` |
 | 「看看哪些设备能用」 | `appsync scan` |
 | 「把对方手机加进来」 | `appsync devices add <对方IP>` |
 | 「只发某一个应用」 | `appsync sync packages=<包名>` |
@@ -107,4 +107,4 @@ CLI 是 HTTP 接口的封装；如 Agent 不走 shell，也可直接调用本机
 - `POST /devices`（新增，或 `action=update|delete` 改删）、`POST /connect` `POST /sync` `POST /command` `POST /stop` `POST /settings` `POST /service`
 - `DELETE /logs` `DELETE /history` `DELETE /devices?id=...`
 
-完整字段与局域网（非本机）Bearer token 鉴权见 `AGENT_API.md`。
+完整字段与 Bearer token 鉴权（回环同样需要）见 `AGENT_API.md`。
