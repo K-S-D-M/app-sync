@@ -100,6 +100,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
 
     guide?.let { ConnectGuideDialog(it) { vm.dismissGuide() } }
     val failure by vm.failureNotice.collectAsState()
+    val reinstallCountdown by vm.reinstallCountdown.collectAsState()
     val busyGlobal by vm.busy.collectAsState()
     failure?.let { f ->
         AlertDialog(
@@ -117,6 +118,13 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
+                        if (reinstallCountdown > 0) {
+                            Text(
+                                "$reinstallCountdown 秒内未点「卸载对方并重装」将自动跳过本次重装（对方旧包保持不变，不影响其它设备安装）。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     if (f.rawMessage.isNotBlank()) {
                         Text(

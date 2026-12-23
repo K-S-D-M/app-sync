@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,11 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class SyncViewModel(app: Application) : AndroidViewModel(app) {
+
+    companion object {
+        /** 「卸载对方并重装」确认弹窗超时（秒）：超时未点确定则默认跳过重装，不卡住流程 */
+        const val REINSTALL_CONFIRM_TIMEOUT_SEC = 30
+    }
 
     private val store = DeviceStore(app)
     private val scanner = AppScanner2(app)
@@ -114,6 +120,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _failureNotice = MutableStateFlow<SyncEngine.FailureNotice?>(null)
     val failureNotice: StateFlow<SyncEngine.FailureNotice?> = _failureNotice.asStateFlow()
 
+    /** 「卸载对方并重装」确认弹窗的剩余秒数（0 = 无倒计时 / 非重装确认） */
+    private val _reinstallCountdown = MutableStateFlow(0)
+    val reinstallCountdown: StateFlow<Int> = _reinstallCountdown.asStateFlow()
+
+    /** 重装确认超时任务句柄，弹窗关闭/确认时取消 */
+    private var reinstallTimeoutJob: Job? = null
+
     private val _guide = MutableStateFlow<ConnectGuide?>(null)
     val guide: StateFlow<ConnectGuide?> = _guide.asStateFlow()
 
@@ -150,7 +163,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         val ok = ev.status == android.content.pm.PackageInstaller.STATUS_SUCCESS
         val rawMsg = ev.message
         if (!ok) {
-            _failureNotice.value = SyncEngine.FailureNotice(
+            showFailureNotice(SyncEngine.FailureNotice(
                 appLabel = ev.packageName, packageName = ev.packageName, deviceId = dev.id,
                 deviceName = dev.name, rawMessage = rawMsg,
                 info = InstallFailures.classify(rawMsg).let {
@@ -158,7 +171,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                         InstallFailures.Info(InstallFailures.Kind.OTHER, "拉取安装失败", rawMsg.ifBlank { "系统安装器返回失败" })
                     else it
                 },
-            )
+            ))
             SystemNotifier.notifyFailure(getApplication(), "拉取安装失败", ev.packageName, rawMsg)
         }
         viewModelScope.launch {
@@ -429,7 +442,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                         _progress.value = p
                         updateProgressNotification(app, p)
                     }) { f ->
-                        _failureNotice.value = f
+                        showFailureNotice(f)
                         SystemNotifier.notifyFailure(app, f.info.title, "${f.appLabel} → ${f.deviceName}", f.info.detail)
                     }
                     store.appendHistory(records)
@@ -487,10 +500,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { dir.deleteRecursively() }
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
-                _failureNotice.value = SyncEngine.FailureNotice(
+                showFailureNotice(SyncEngine.FailureNotice(
                     appLabel = pkg, packageName = pkg, deviceId = device.id, deviceName = device.name,
                     rawMessage = msg, info = InstallFailures.Info(InstallFailures.Kind.CONNECTION, "拉取失败", msg.take(160)),
-                )
+                ))
                 SystemNotifier.notifyFailure(ctx, "拉取失败", "$pkg ← ${device.name}", msg.take(160))
             }
         }
@@ -655,7 +668,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     _progress.value = p
                     updateProgressNotification(app, p)
                 }) { f ->
-                    _failureNotice.value = f
+                    showFailureNotice(f)
                     SystemNotifier.notifyFailure(app, f.info.title, "${f.appLabel} → ${f.deviceName}", f.info.detail)
                 }
                 store.appendHistory(records)
@@ -696,11 +709,12 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     /** 签名冲突处理：卸载对方设备上的同名包，再立即重装本机这份 APK */
     fun resolveConflictAndInstall(f: SyncEngine.FailureNotice) {
         val device = _devices.value.firstOrNull { it.id == f.deviceId } ?: run {
+            dismissFailureNotice()
             _toast.value = "设备已不存在"; return
         }
         viewModelScope.launch {
             _busy.value = true
-            _failureNotice.value = null
+            dismissFailureNotice() // 用户已点确定，取消超时跳过后开始卸载重装
             try {
                 withContext(Dispatchers.IO) {
                     adb.uninstall(device.host, device.port, f.packageName)
@@ -743,7 +757,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 if (ok) {
                     if (_compareDevice.value?.id == device.id) openCompare(device)
                 } else {
-                    _failureNotice.value = f.copy(rawMessage = "卸载旧包后重装失败")
+                    showFailureNotice(f.copy(rawMessage = "卸载旧包后重装失败"))
                 }
             } catch (e: Exception) {
                 _toast.value = "卸载失败：${e.message ?: e.javaClass.simpleName}"
@@ -822,7 +836,37 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissFailureNotice() { _failureNotice.value = null }
+    /**
+     * 显示安装失败提醒。
+     * 对「签名冲突 → 卸载对方并重装」这类需要用户点确定的弹窗启动倒计时：
+     * 超时未确认则自动跳过重装（不卸载对方应用、不计入成功），关闭弹窗并提示，避免流程卡住。
+     */
+    private fun showFailureNotice(f: SyncEngine.FailureNotice) {
+        reinstallTimeoutJob?.cancel()
+        _failureNotice.value = f
+        if (f.info.kind != InstallFailures.Kind.SIGNATURE_MISMATCH) {
+            _reinstallCountdown.value = 0
+            return
+        }
+        reinstallTimeoutJob = viewModelScope.launch {
+            for (sec in REINSTALL_CONFIRM_TIMEOUT_SEC downTo 1) {
+                _reinstallCountdown.value = sec
+                delay(1000)
+            }
+            // 超时：仅当弹窗仍是这一条时才自动跳过，避免覆盖到用户后来点开的新提醒
+            if (_failureNotice.value?.packageName == f.packageName && _failureNotice.value?.deviceId == f.deviceId) {
+                _failureNotice.value = null
+                _reinstallCountdown.value = 0
+                _toast.value = "超时未确认，已跳过重装 ${f.appLabel}（对方旧包未改动）"
+            }
+        }
+    }
+
+    fun dismissFailureNotice() {
+        reinstallTimeoutJob?.cancel()
+        _reinstallCountdown.value = 0
+        _failureNotice.value = null
+    }
 
     fun dismissPairMessage() { _pairMessage.value = null }
 
