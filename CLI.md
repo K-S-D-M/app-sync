@@ -59,6 +59,8 @@ appsync help
 | 命令 | 作用 |
 |---|---|
 | `appsync apps [third_party\|system\|all]` | 列出本机应用（含 `packageName`） |
+| `appsync pending` | 待同步收件箱：对比已启用设备，只列需更新的应用与目标设备 |
+| `appsync sync --dry-run` | 预演同步（只打印将调用的接口，不实际发送） |
 | `appsync sync --yes` | 同步全部第三方应用到全部已启用设备（全量须显式确认，`confirmAll=true` 亦可） |
 | `appsync sync packages=a.b,c.d deviceIds=ID1,ID2` | 只推送指定应用到指定设备 |
 | `appsync sync filter=all` | 含系统应用一起同步 |
@@ -87,7 +89,9 @@ appsync help
 
 | 用户/Agent 意图 | 执行命令 |
 |---|---|
-| 「把手机应用同步到其它设备」 | `appsync sync --yes` |
+| 「把手机应用同步到其它设备」 | `appsync pending` | 待同步收件箱：对比已启用设备，只列需更新的应用与目标设备 |
+| `appsync sync --dry-run` | 预演同步（只打印将调用的接口，不实际发送） |
+| `appsync sync --yes` |
 | 「看看哪些设备能用」 | `appsync scan` |
 | 「把对方手机加进来」 | `appsync devices add <对方IP>` |
 | 「只发某一个应用」 | `appsync sync packages=<包名>` |

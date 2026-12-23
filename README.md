@@ -21,11 +21,20 @@
 ### 功能一览
 
 - **应用页**：列出已安装应用（第三方 / 系统 / 全部），带版本号与体积；可搜索、全选；
-  选择「发送到」哪几台设备后一键推送，同步中可停止。
-- **设备页**：手动添加 IP:端口；扫描同一 WiFi 网段里开着 ADB 端口的设备并**逐个验证 ADB 可用性**
+  选择「发送到」哪几台设备后一键推送，同步中可停止（停止会中断当前传输，已完成记录保留）。
+  发送时显示**字节级进度**（已发 MB / 总 MB、百分比、速度、剩余时间，发完切「对方安装中」），
+  通知栏同步显示；多台设备**并发 2 路**推送。
+- **待同步收件箱**（应用页顶部）：点「检查待同步」自动对比全部已启用设备，
+  汇总本机更新 / 对方没有的应用与目标设备，一键只推更新的；可把不想推的应用加入
+  排除名单（持久保存，可清空）。
+- **同步前预检**：推送前批量拉对方版本表，同版 / 对方更高自动跳过并标注；
+  提前查 ABI 分包、密度分包、剩余空间与签名一致性，查不到不阻断。
+  APK 免拷贝直传源文件（不可读才回退拷贝并先查本机空间）。
+- **设备页**：手动添加 IP:端口；按网卡真实子网（prefixLength）扫描同一 WiFi 网段里开着 ADB 端口的设备（大网段设上限）并**逐个验证 ADB 可用性**
   （标出 ✓ 可用 / ✗ 不可连，显示销售名与 Android 版本，可一键添加全部可用设备）；Android 11+
   可扫「无线调试配对二维码」自动配对；设备支持改名 / 改 IP / 改端口；「测试连接」会读取
-  对方销售名（如 `ro.product.marketname`）并自动显示在设备卡片上。
+  对方销售名（如 `ro.product.marketname`）并自动显示在设备卡片上；连接成功时记录设备
+  稳定身份（android_id / 序列号），无线调试端口变化后点「测试连接」会用 mDNS 自动找回新端口。
   - **热点 IP 引导**：设备页顶部卡片显示本机 WiFi IP 与网关（连对方热点时网关就是对方手机 IP），
     可一键「把网关添加为设备」，并有「对方 IP 怎么查？」图解弹窗（设置 → WLAN → 热点详情 → 网关）。
   - **虚拟网卡识别**：开着代理 TUN/VPN（本机地址变成 198.18.x.x 假地址）时扫描会弹窗提醒，
@@ -99,9 +108,15 @@
 
 ```
 app/src/main/java/com/lh/appsync/
-  MainActivity.kt       Compose UI（应用/设备/历史/设置 + 弹窗）
+  MainActivity.kt       入口 + AppRoot 导航
+  AppsTab.kt            应用页（含待同步收件箱、字节进度卡片）
+  DevicesTab.kt         设备页（扫描/配对/管理）
+  SettingsTab.kt        历史 + 设置（含检查更新）
   SyncViewModel.kt      状态与流程调度
-  SyncEngine.kt         同步编排（扫 -> 拷 -> 装 -> 记），支持中途停止并保留已完成记录
+  SyncEngine.kt         同步编排（预检 -> 直传 -> 并发装 -> 记），停止中断传输保留已完成记录
+  SyncCoordinator.kt    全局同步锁/停止标记（UI 与 Agent 共用）
+  HttpRequest.kt        Agent HTTP 字节级请求解析与鉴权/限速
+  TransferProgress.kt   字节进度、预检判定、网段与端口解析（纯逻辑）
   SyncService.kt        同步期间的前台服务（通知 + WakeLock + WiFi 锁）
   LocalInstaller.kt     本机安装器（拉回后提交系统安装会话）
   AppScanner2.kt        扫描本机已安装应用
@@ -113,7 +128,7 @@ app/src/main/java/com/lh/appsync/
   WirelessPairing.kt    SPAKE2 + AES-GCM 配对协议
   Spake2.java           Ed25519 群上的 SPAKE2 实现
   WirelessDebugPairing.kt  配对二维码解析
-  LanScanner.kt         局域网 /24 端口扫描（识别虚拟网卡、取 WiFi 网关、尝试绕过 TUN）
+  LanScanner.kt         局域网按 prefixLength 端口扫描（识别虚拟网卡、取 WiFi 网关、尝试绕过 TUN）
   NetCheck.kt           纯 JVM 判断：198.18.0.0/15 fake-ip 假地址识别
   CompareScreen.kt      对比页（搜索过滤 + 一键勾选 + 已选项置顶）
   QrScanScreen.kt       扫码页
@@ -130,7 +145,9 @@ app/src/main/java/com/lh/appsync/
   AppUpdate.kt          项目主页、检查更新（GitHub 直连 + 镜像回退）与应用内下载安装
   Models.kt / Theme.kt / AppFilter.kt / ConflictRegistry.kt /
   InstallResultBus.kt / InstallResultReceiver.kt / SystemNotifier.kt / App.kt
-app/src/test/java/com/lh/appsync/LogicTests.kt   纯 JVM 单元测试
+app/src/test/java/com/lh/appsync/   纯 JVM 单元测试（LogicTests + SecurityAndProgressTests）
+fastlane/metadata/android/   F-Droid / IzzyOnDroid 商店资料（中英）
+docs/f-droid/          fdroiddata metadata 草稿与上架提交说明
 cli/appsync           手机本地 CLI 脚本（Termux 等，覆盖全部操作）
 CLI.md                外部 Agent 调用 CLI 的说明与命令速查
 AGENT_API.md          功能汇总 + Agent 外部接口文档
@@ -212,6 +229,14 @@ local network — no account, no cloud, no third-party server.
 | `androidx.datastore` | Persistence for devices and history |
 | `org.conscrypt:conscrypt-android` | TLS 1.3 keying material for pairing |
 | CameraX + ZXing | QR pairing scan |
+
+### 隐私说明
+
+无账号、无统计、无广告、无第三方 SDK 跟踪。应用本体只在你的局域网内通过 ADB
+传输到你自己的设备；仅「检查更新」会访问 GitHub Releases（F-Droid 版不提供
+应用内下载更新）。Agent HTTP 接口默认关闭，开启后所有调用都必须带 Bearer
+token；ADB 与 Agent 接口只应在可信 WiFi 下使用。设备信息、同步历史与排除
+名单只保存在本机。
 
 ### 开源协议
 

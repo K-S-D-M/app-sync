@@ -71,6 +71,10 @@ del() {
 }
 
 # URL 编码（用于 query）：简单处理空格与常见符号
+# JSON 字符串转义（设备名带引号/反斜杠/控制字符时不破坏请求体）
+json_escape() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\r\t' '   '
+}
 urlenc() {
     printf '%s' "$1" | sed 's/ /%20/g; s/&/%26/g; s/?/%3F/g; s/#/%23/g'
 }
@@ -106,7 +110,8 @@ AppSync CLI — 手机本地命令行工具（覆盖 App 全部操作）
 
 【应用与同步】
   apps [third_party|system|all]   列出本机应用（默认 third_party）
-  sync [k=v ...]                  同步/发送应用（packages=a,b / deviceIds=x,y / filter=...；全量须 confirmAll=true 或 --yes）
+  pending                         待同步收件箱（对比已启用设备，只列需更新的）
+  sync [k=v ...]                  同步/发送应用（packages=a,b / deviceIds=x,y / filter=...；全量须 confirmAll=true 或 --yes；--dry-run 只预演不发送）
   command <action>                语义命令：sync_apps / scan / stop
   stop                            请求停止当前同步
 
@@ -147,7 +152,7 @@ case "$CMD" in
     connect)
         HOST_IP="${1:?用法：appsync connect <IP> [端口]}"
         P="${2:-5555}"
-        check_alive && post '/connect' "{\"host\":\"$HOST_IP\",\"port\":$P}"
+        check_alive && post '/connect' "{\"host\":\"$(json_escape "$HOST_IP")\",\"port\":$P}"
         ;;
 
     devices)
@@ -160,7 +165,7 @@ case "$CMD" in
                 IP="${2:?用法：appsync devices add <IP> [端口] [名称]}"
                 P="${3:-5555}"
                 NAME="${4:-}"
-                check_alive && post '/devices' "{\"host\":\"$IP\",\"port\":$P,\"name\":\"$NAME\"}"
+                check_alive && post '/devices' "{\"host\":\"$(json_escape "$IP")\",\"port\":$P,\"name\":\"$(json_escape "$NAME")\"}"
                 ;;
             update)
                 ID="${2:?用法：appsync devices update <ID> [name= / host= / port= / enabled= ...]}"
@@ -169,7 +174,7 @@ case "$CMD" in
                 for kv in "$@"; do
                     k="${kv%%=*}"; v="${kv#*=}"
                     case "$k" in
-                        name|host) JSON="$JSON,\"$k\":\"$v\"" ;;
+                        name|host) JSON="$JSON,\"$k\":\"$(json_escape "$v")\"" ;;
                         port)      JSON="$JSON,\"port\":$v" ;;
                         enabled)   JSON="$JSON,\"enabled\":$([ "$v" = true ] && echo true || echo false)" ;;
                         *) echo "忽略未知字段：$k" >&2 ;;
@@ -195,17 +200,26 @@ case "$CMD" in
         FILTER="${1:-third_party}"
         check_alive && get "/apps?filter=$(urlenc "$FILTER")"
         ;;
+    pending)
+        check_alive && get '/pending'
+        ;;
     sync)
         JSON=''
         HAS_PACKAGES=0
         CONFIRM_ALL=0
+        DRY_RUN=0
         for kv in "$@"; do
             case "$kv" in
                 --yes) CONFIRM_ALL=1 ;;
+                --dry-run) DRY_RUN=1 ;;
                 confirmAll=true) CONFIRM_ALL=1 ;;
                 packages=*) HAS_PACKAGES=1 ;;
             esac
         done
+        if [ "$DRY_RUN" = 1 ]; then
+            echo "dry-run：将调用 POST /sync（未实际发送）。全量同步请去掉 --dry-run 并加 --yes 确认；先看待同步项可用 appsync pending"
+            exit 0
+        fi
         if [ "$HAS_PACKAGES" = 0 ] && [ "$CONFIRM_ALL" = 0 ]; then
             echo '错误：全量同步全部第三方应用需要显式确认：appsync sync --yes（或 confirmAll=true）；只推指定应用用 packages=a,b' >&2
             exit 2
@@ -217,24 +231,24 @@ case "$CMD" in
                     # 逗号分隔包名转 JSON 数组
                     arr=''; oldIFS="$IFS"; IFS=','; for p in $v; do
                         [ -n "$arr" ] && arr="$arr,"
-                        arr="$arr\"$p\""
+                        arr="$arr\"$(json_escape "$p")\""
                     done; IFS="$oldIFS"
                     [ -n "$JSON" ] && JSON="$JSON,"
                     JSON="$JSON\"packages\":[$arr]" ;;
                 deviceIds)
                     arr=''; oldIFS="$IFS"; IFS=','; for d in $v; do
                         [ -n "$arr" ] && arr="$arr,"
-                        arr="$arr\"$d\""
+                        arr="$arr\"$(json_escape "$d")\""
                     done; IFS="$oldIFS"
                     [ -n "$JSON" ] && JSON="$JSON,"
                     JSON="$JSON\"deviceIds\":[$arr]" ;;
                 filter)
                     [ -n "$JSON" ] && JSON="$JSON,"
-                    JSON="$JSON\"filter\":\"$v\"" ;;
+                    JSON="$JSON\"filter\":\"$(json_escape "$v")\"" ;;
                 confirmAll)
                     [ -n "$JSON" ] && JSON="$JSON,"
                     JSON="$JSON\"confirmAll\":$([ "$v" = true ] && echo true || echo false)" ;;
-                --yes) ;;
+                --yes|--dry-run) ;;
                 *) echo "忽略未知参数：$k" >&2 ;;
             esac
         done
@@ -279,7 +293,7 @@ case "$CMD" in
                 case "$k" in
                     theme)
                         [ -n "$JSON" ] && JSON="$JSON,"
-                        JSON="$JSON\"theme\":\"$v\"" ;;
+                        JSON="$JSON\"theme\":\"$(json_escape "$v")\"" ;;
                     port)
                         [ -n "$JSON" ] && JSON="$JSON,"
                         JSON="$JSON\"port\":$v" ;;

@@ -14,7 +14,7 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * 局域网发现：扫当前 WiFi/以太网 /24 网段里开着指定 TCP 端口的设备。
+ * 局域网发现：按网卡 prefixLength 扫当前 WiFi/以太网网段里开着指定 TCP 端口的设备（主机数设上限）。
  * 默认扫 5555（adb tcpip 端口），也可以指定无线调试的高位端口。
  *
  * 针对代理 TUN（Clash / FlClash / mihomo 等）做了两件事：
@@ -60,7 +60,7 @@ object LanScanner {
     }
 
     /** 真实局域网底层网卡：网卡对象 + IPv4 + 网关 */
-    private data class LanNet(val network: Network, val ip: String, val gateway: String?)
+    private data class LanNet(val network: Network, val ip: String, val gateway: String?, val prefixLength: Int = 24)
 
     private fun cm(context: Context): ConnectivityManager? =
         context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -72,6 +72,14 @@ object LanScanner {
             ?.filterIsInstance<Inet4Address>()
             ?.firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress && (!siteLocalOnly || it.isSiteLocalAddress) }
             ?.hostAddress
+
+    /** 真实网卡 IPv4 的前缀长度（子网掩码位数）；取不到默认 /24 */
+    private fun prefixLengthOf(props: LinkProperties?): Int =
+        props?.linkAddresses
+            ?.firstOrNull {
+                val a = it.address
+                a is Inet4Address && !a.isLoopbackAddress && !a.isLinkLocalAddress && a.isSiteLocalAddress
+            }?.prefixLength ?: 24
 
     /** 取默认路由的网关地址：连着对方热点时，它就是对方手机（热点主机）的 IP */
     private fun gatewayOf(props: LinkProperties?): String? =
@@ -99,7 +107,7 @@ object LanScanner {
                     val props = c.getLinkProperties(n) ?: return@mapNotNull null
                     // 只认内网私有地址，排除其它非局域网的 IPv4
                     val ip = ipv4Of(props, siteLocalOnly = true) ?: return@mapNotNull null
-                    LanNet(n, ip, gatewayOf(props)) to (if (isWifi) 1 else 0)
+                    LanNet(n, ip, gatewayOf(props), prefixLengthOf(props)) to (if (isWifi) 1 else 0)
                 }
                 .sortedByDescending { it.second } // WiFi 排在以太网前面
                 .firstOrNull()
@@ -144,15 +152,15 @@ object LanScanner {
         // 只扫真实 WiFi/以太网网卡；移动数据或没连热点时没有可扫的局域网
         val lan = findLanNetwork(context) ?: return@withContext emptyList()
         val me = lan.ip
-        val prefix = me.substringBeforeLast('.')
+        // 按网卡真实 prefixLength 算网段（不再写死 /24），主机数上限防大网段扫爆
+        val hosts = Subnet.hosts(me, lan.prefixLength)
         val cleanPorts = ports.filter { it in 1..65535 }.distinct().ifEmpty { listOf(5555) }
         val found = ConcurrentLinkedQueue<FoundDevice>()
         val pool = java.util.concurrent.Executors.newFixedThreadPool(96)
         try {
-            val total = 254 * cleanPorts.size
+            val total = hosts.size * cleanPorts.size
             val latch = java.util.concurrent.CountDownLatch(total)
-            for (ipSuffix in 1..254) {
-                val ip = "$prefix.$ipSuffix"
+            for (ip in hosts) {
                 for (p in cleanPorts) {
                     pool.execute {
                         try {

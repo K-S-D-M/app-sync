@@ -100,6 +100,7 @@ AppSync 在本机局域网提供 HTTP 接口：
 | `PUT` | `/devices` | 按 `id` 改设备（name/host/port/enabled） | `appsync devices update` |
 | `DELETE` | `/devices?id=...` | 按 `id` 删设备 | `appsync devices delete` |
 | `GET` | `/apps` | 本机应用列表，`?filter=third_party\|system\|all` | `appsync apps [filter]` |
+| `GET` | `/pending` | 待同步收件箱：对比全部已启用设备，汇总需更新应用与目标设备（排除名单除外） | `appsync pending` |
 | `POST` | `/sync` | **核心：推送应用**，body 见下 | `appsync sync [k=v ...]` |
 | `POST` | `/command` | 语义化命令入口 `{"action":"sync_apps"}`（也支持 `scan` / `stop`） | `appsync command <action>` |
 | `POST` | `/stop` | 请求停止当前同步（中断当前传输，已完成记录保留） | `appsync stop` |
@@ -193,7 +194,7 @@ curl -H "$AUTH" -X DELETE "$HOST/devices?id=设备ID"
 ### 2.6 实现说明
 
 - 纯 JDK `ServerSocket` 实现，无第三方 HTTP 库依赖；`AgentApiService`（前台服务保活）承载 `AgentHttpServer`。
-- 同步任务与 UI 共用全局锁（SyncCoordinator）：已有同步在进行时返回 `409 Conflict`；任一入口的停止都会中断当前传输。
+- 同步任务与 UI 共用全局锁（SyncCoordinator）：已有同步在进行时返回 `409 Conflict`；任一入口的停止都会中断当前传输。同步前自动预检（同版/更高跳过、ABI/空间/签名检查），多设备并发 2 路，通知栏显示字节级进度。
 - 同步过程复用 `SyncEngine` / `DeviceStore` / `AppScanner2` / `AdbClient`，与 UI 完全解耦，同步结果同样写入历史与运行日志。
 - 参考的类似开源项目：`Cazriel/mcp-server`（Android 端本地 MCP HTTP 服务）、`termux-mcp`、`agent-droid-bridge`；本实现选择更轻量的自定义 REST 风格，专供 AppSync 自身能力。
 

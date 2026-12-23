@@ -16,6 +16,7 @@ class DeviceStore(private val context: Context) {
     private val KEY_DEVICES = stringPreferencesKey("devices")
     private val KEY_HISTORY = stringPreferencesKey("history")
     private val KEY_THEME = stringPreferencesKey("theme_mode")
+    private val KEY_EXCLUDED = stringPreferencesKey("pending_excluded")
 
     suspend fun loadThemeMode(): ThemeMode {
         val raw = context.dataStore.data.first()[KEY_THEME] ?: return ThemeMode.SYSTEM
@@ -43,6 +44,8 @@ class DeviceStore(private val context: Context) {
                     lastSeen = o.optLong("lastSeen"),
                     lastConnected = o.optLong("lastConnected"),
                     enabled = o.optBoolean("enabled", true),
+                    androidId = o.optString("androidId"),
+                    serial = o.optString("serial"),
                 )
             }
         }.getOrDefault(emptyList())
@@ -56,39 +59,45 @@ class DeviceStore(private val context: Context) {
                 put("model", d.model); put("marketName", d.marketName); put("androidVersion", d.androidVersion)
                 put("lastSeen", d.lastSeen); put("lastConnected", d.lastConnected)
                 put("enabled", d.enabled)
+                put("androidId", d.androidId); put("serial", d.serial)
             })
         }
         context.dataStore.edit { it[KEY_DEVICES] = arr.toString() }
     }
 
-    suspend fun loadHistory(): List<SyncRecord> {
-        val raw = context.dataStore.data.first()[KEY_HISTORY] ?: return emptyList()
+    suspend fun loadHistory(): List<SyncRecord> =
+        parseHistory(context.dataStore.data.first()[KEY_HISTORY])
+
+    suspend fun appendHistory(records: List<SyncRecord>) {
+        if (records.isEmpty()) return
+        // 在 DataStore edit 变换内读-改-写，避免并发追加互相覆盖
+        context.dataStore.edit { prefs ->
+            val existing = parseHistory(prefs[KEY_HISTORY]).toMutableList()
+            existing.addAll(0, records)
+            prefs[KEY_HISTORY] = historyToJson(existing.take(500))
+        }
+    }
+
+    private fun parseHistory(raw: String?): List<SyncRecord> {
+        if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 SyncRecord(
-                    id = o.optString("id"),
-                    timestamp = o.optLong("timestamp"),
-                    deviceId = o.optString("deviceId"),
-                    deviceName = o.optString("deviceName"),
-                    packageName = o.optString("packageName"),
-                    appLabel = o.optString("appLabel"),
-                    versionName = o.optString("versionName"),
-                    versionCode = o.optLong("versionCode"),
-                    success = o.optBoolean("success"),
-                    message = o.optString("message"),
+                    id = o.optString("id"), timestamp = o.optLong("timestamp"),
+                    deviceId = o.optString("deviceId"), deviceName = o.optString("deviceName"),
+                    packageName = o.optString("packageName"), appLabel = o.optString("appLabel"),
+                    versionName = o.optString("versionName"), versionCode = o.optLong("versionCode"),
+                    success = o.optBoolean("success"), message = o.optString("message"),
                 )
             }
         }.getOrDefault(emptyList())
     }
 
-    suspend fun appendHistory(records: List<SyncRecord>) {
-        val existing = loadHistory().toMutableList()
-        existing.addAll(0, records)
-        val trimmed = existing.take(500)
+    private fun historyToJson(records: List<SyncRecord>): String {
         val arr = JSONArray()
-        trimmed.forEach { r ->
+        records.forEach { r ->
             arr.put(JSONObject().apply {
                 put("id", r.id); put("timestamp", r.timestamp)
                 put("deviceId", r.deviceId); put("deviceName", r.deviceName)
@@ -97,7 +106,20 @@ class DeviceStore(private val context: Context) {
                 put("success", r.success); put("message", r.message)
             })
         }
-        context.dataStore.edit { it[KEY_HISTORY] = arr.toString() }
+        return arr.toString()
+    }
+
+    /** 待同步收件箱排除名单（包名集合，持久化） */
+    suspend fun loadExcluded(): Set<String> {
+        val raw = context.dataStore.data.first()[KEY_EXCLUDED] ?: return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }.toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    suspend fun saveExcluded(excluded: Set<String>) {
+        context.dataStore.edit { it[KEY_EXCLUDED] = JSONArray(excluded.toList()).toString() }
     }
 
     suspend fun clearHistory() {

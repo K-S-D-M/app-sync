@@ -168,7 +168,7 @@ class AgentHttpServer(
                 }
 
                 p == "/scan" && method == "GET" -> {
-                    val ports = parsePorts(query["ports"] ?: "5555")
+                    val ports = PortParser.parse(query["ports"] ?: "5555").ifEmpty { listOf(5555) }
                     val found = LanScanner.scan(app, ports)
                     val results = JSONArray()
                     var okCount = 0
@@ -202,6 +202,38 @@ class AgentHttpServer(
                         else 200 to JSONObject().put("ok", true).put("name", info.marketName)
                             .put("model", info.model).put("androidVersion", info.androidVersion)
                     }
+                }
+
+                // 待同步收件箱：对比全部已启用设备，汇总本机更新/对方没有的应用（排除名单除外）
+                p == "/pending" && method == "GET" -> {
+                    val devices = store.loadDevices().filter { it.enabled }
+                    val local = scanner.scan(AppFilter.THIRD_PARTY)
+                    val excluded = store.loadExcluded()
+                    val remotes = devices.map { d ->
+                        d to runCatching { adb.remotePackages(d.host, d.port) }.getOrNull()
+                    }
+                    val items = JSONArray()
+                    local.filter { it.packageName !in excluded }.forEach { app ->
+                        val targets = JSONArray()
+                        remotes.forEach { (d, remote) ->
+                            if (remote != null) {
+                                val rv = remote[app.packageName]
+                                if (rv == null || rv < app.versionCode) {
+                                    targets.put(JSONObject()
+                                        .put("deviceId", d.id).put("deviceName", d.name)
+                                        .put("remoteVersionCode", rv ?: -1L))
+                                }
+                            }
+                        }
+                        if (targets.length() > 0) {
+                            items.put(JSONObject()
+                                .put("packageName", app.packageName).put("label", app.label)
+                                .put("versionName", app.versionName).put("versionCode", app.versionCode)
+                                .put("totalBytes", app.totalBytes).put("targets", targets))
+                        }
+                    }
+                    200 to JSONObject().put("ok", true).put("pending", items)
+                        .put("unreachableDevices", remotes.count { it.second == null })
                 }
 
                 // 核心：同步/发送应用。支持 packages（包名数组，省略=全部第三方应用）与 deviceIds（设备ID数组，省略=全部已启用设备）
@@ -421,7 +453,7 @@ class AgentHttpServer(
             AppLogger.i("AgentApi", "外部触发同步：${targets.size} 个应用 → ${devices.size} 台设备")
             SyncService.start(app, "Agent 接口触发同步 ${targets.size} 个应用…")
             val records = engine.sync(targets, devices, onProgress = { p: SyncEngine.Progress ->
-                SyncService.update(app, "${p.currentApp} → ${p.currentDevice}（${p.appIndex + 1}/${p.appTotal}）")
+                SyncService.update(app, "${p.currentApp} → ${p.currentDevice}（${p.appIndex + 1}/${p.appTotal}）" + (p.bytes?.let { " · ${it.describe()}" } ?: ""))
             })
             store.appendHistory(records)
             val ok = records.count { it.success }
@@ -474,25 +506,7 @@ class AgentHttpServer(
         }
     }
 
-    /** 解析端口串：5555 / 5555,5000-5010 / 5555,37xxx */
-    private fun parsePorts(raw: String): List<Int> {
-        val out = LinkedHashSet<Int>()
-        raw.split(',', ' ', ';').map { it.trim() }.filter { it.isNotEmpty() }.forEach { token ->
-            val dash = token.indexOf('-')
-            if (dash > 0) {
-                val a = token.substring(0, dash).toIntOrNull()
-                val b = token.substring(dash + 1).toIntOrNull()
-                if (a != null && b != null && a in 1..65535 && b in a..65535) {
-                    // 限制范围长度，避免一次扫爆
-                    for (p in a..minOf(b, a + 255)) out.add(p)
-                }
-            } else {
-                token.toIntOrNull()?.takeIf { it in 1..65535 }?.let { out.add(it) }
-            }
-        }
-        return out.ifEmpty { listOf(5555) }.toList()
-    }
-
+    /** 写 HTTP JSON 响应 */
     private fun writeResponse(sock: java.net.Socket, code: Int, json: JSONObject) {
         val reason = when (code) {
             200 -> "OK"

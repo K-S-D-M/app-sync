@@ -14,6 +14,9 @@ data class TargetDevice(
     val lastSeen: Long = 0L,
     val lastConnected: Long = 0L,
     val enabled: Boolean = true,
+    /** 稳定身份（连接成功时记录）：无线调试端口变化后靠它自动找回 */
+    val androidId: String = "",
+    val serial: String = "",
 )
 
 /** 主设备上已安装的一个应用 */

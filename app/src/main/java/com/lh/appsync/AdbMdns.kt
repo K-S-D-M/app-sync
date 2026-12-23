@@ -78,6 +78,58 @@ object AdbMdns {
     suspend fun findConnect(ctx: Context, timeoutMs: Long = 15000): Svc? =
         withTimeoutOrNull(timeoutMs) { disco(ctx, "_adb-tls-connect._tcp") }
 
+    /**
+     * 收集窗口内发现的全部 _adb-tls-connect 服务（设备端口变化自动找回用）：
+     * 逐个解析后汇总，超时返回已收集到的（可能为空）。
+     */
+    suspend fun findConnectAll(ctx: Context, timeoutMs: Long = 8000): List<Svc> =
+        withContext(Dispatchers.IO) {
+            suspendCancellableCoroutine { cont ->
+                val nsd = ctx.getSystemService(Context.NSD_SERVICE) as NsdManager
+                val found = java.util.concurrent.ConcurrentLinkedQueue<Svc>()
+                val stopped = AtomicBoolean(false)
+                lateinit var listener: NsdManager.DiscoveryListener
+                fun stopDiscovery() {
+                    if (stopped.compareAndSet(false, true)) runCatching { nsd.stopServiceDiscovery(listener) }
+                }
+                listener = object : NsdManager.DiscoveryListener {
+                    override fun onDiscoveryStarted(regType: String) {}
+                    override fun onServiceFound(info: NsdServiceInfo) {
+                        runCatching {
+                            nsd.resolveService(info, object : NsdManager.ResolveListener {
+                                override fun onResolveFailed(si: NsdServiceInfo, code: Int) {}
+                                override fun onServiceResolved(si: NsdServiceInfo) {
+                                    val host = si.host?.hostAddress ?: return
+                                    found.add(Svc(si.serviceName ?: "", host, si.port))
+                                }
+                            })
+                        }
+                    }
+                    override fun onServiceLost(info: NsdServiceInfo) {}
+                    override fun onDiscoveryStopped(serviceType: String) { stopped.set(true) }
+                    override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                        stopDiscovery()
+                        if (cont.isActive) cont.resume(emptyList())
+                    }
+                    override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
+                }
+                val started = runCatching {
+                    nsd.discoverServices("_adb-tls-connect._tcp", NsdManager.PROTOCOL_DNS_SD, listener)
+                }.isSuccess
+                if (!started) {
+                    if (cont.isActive) cont.resume(emptyList())
+                    return@suspendCancellableCoroutine
+                }
+                // 到时汇总返回（发现监听只停一次）
+                Thread {
+                    Thread.sleep(timeoutMs)
+                    stopDiscovery()
+                    if (cont.isActive) cont.resume(found.distinctBy { it.host to it.port })
+                }.apply { isDaemon = true; start() }
+                cont.invokeOnCancellation { stopDiscovery() }
+            }
+        }
+
     private suspend fun disco(ctx: Context, type: String): Svc? =
         withContext(Dispatchers.IO) {
             suspendCancellableCoroutine { cont ->
