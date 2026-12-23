@@ -60,6 +60,7 @@ class SyncEngine(
         onFailure: (FailureNotice) -> Unit = {},
     ): List<SyncRecord> = withContext(Dispatchers.IO) {
         stopRequested = false
+        AppLogger.i("Sync", "开始同步：${apps.size} 个应用 → ${devices.size} 台设备（${devices.joinToString { "${it.name} ${it.host}:${it.port}" }}）")
         val records = mutableListOf<SyncRecord>()
         val statuses = mutableMapOf<String, MutableMap<String, DeviceInstallStatus>>()
         apps.forEach { app ->
@@ -129,12 +130,16 @@ class SyncEngine(
                     msg,
                 )
                 records.add(record(app, device, ok, msg))
+                if (ok) AppLogger.i("Install", "${app.label}(${app.packageName}) → ${device.name}: 成功")
+                else AppLogger.w("Install", "${app.label}(${app.packageName}) → ${device.name}: $msg" + (raw?.let { " [$it]" } ?: ""))
                 onProgress(Progress(ai, apps.size, di, devices.size, app.label, device.name, snapshot()))
             }
             // 该应用在所有目标设备上已处理完：删掉 cacheDir/apk_export 下的临时拷贝，避免缓存长期累积
             runCatching { extracted.dir.deleteRecursively() }
             if (stopRequested) return@forEachIndexed
         }
+        val okCount = records.count { it.success }
+        AppLogger.i("Sync", "同步结束：成功 $okCount / ${records.size}" + if (stopRequested) "（已请求停止）" else "")
         onProgress(Progress(apps.size, apps.size, devices.size, devices.size, "", "", snapshot(), finished = true))
         records
     }

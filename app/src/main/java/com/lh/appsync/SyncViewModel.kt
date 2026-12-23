@@ -351,9 +351,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     } else it
                 }
                 store.saveDevices(_devices.value)
+                AppLogger.i("Connect", "测试连接成功：${d.name} ${d.host}:${d.port} → ${market.ifBlank { info.model }} (Android ${info.androidVersion})")
                 _toast.value = "已连接 ${market.ifBlank { info.model }}（Android ${info.androidVersion}）"
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
+                AppLogger.w("Connect", "测试连接失败：${d.name} ${d.host}:${d.port} → $msg")
                 _guide.value = ConnectGuide(d.host, d.port, msg.trim().take(200))
             } finally {
                 _busy.value = false
@@ -576,6 +578,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     scanned.isEmpty() ->
                         _toast.value = "没找到，检查端口是否正确（已扫 ${ports.joinToString(",")}）"
                 }
+                AppLogger.i("Scan", "局域网扫描完成：发现 ${scanned.size} 个候选（端口 ${ports.joinToString(",")}）")
                 // 扫到候选后，逐个做 ADB 实际连接验证，标出真正可用的设备
                 if (scanned.isNotEmpty()) verifyFoundDevices(scanned)
             } finally {
@@ -607,6 +610,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     val (f, result) = job.await()
                     val info = result.getOrNull()
                     val ok = info != null
+                    if (ok) AppLogger.i("Scan", "ADB 验证可用：$f.ip:$f.port → ${info?.marketName?.ifBlank { info.model } ?: ""}")
+                    else AppLogger.d("Scan", "ADB 验证不可用：$f.ip:$f.port（${result.exceptionOrNull()?.javaClass?.simpleName ?: "未知"}）")
                     _found.value = _found.value.map {
                         if (it.ip == f.ip && it.port == f.port) {
                             it.copy(
@@ -715,10 +720,12 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _busy.value = true
             dismissFailureNotice() // 用户已点确定，取消超时跳过后开始卸载重装
+            AppLogger.i("Conflict", "用户确认「卸载对方并重装」：${f.appLabel} → ${device.name}")
             try {
                 withContext(Dispatchers.IO) {
                     adb.uninstall(device.host, device.port, f.packageName)
                 }
+                AppLogger.i("Conflict", "已卸载对方 ${f.appLabel} → ${device.name}，开始重装")
                 _toast.value = "已卸载对方 ${f.appLabel}，正在重装…"
                 // 不能只在当前筛选后的 _apps 里找（用户可能切到了“系统”页签），找不到就单独扫一次第三方应用
                 val app = _apps.value.firstOrNull { it.packageName == f.packageName }
@@ -741,6 +748,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                         runCatching { java.io.File(getApplication<Application>().cacheDir, "apk_export/${app.packageName}").deleteRecursively() }
                     }
                 }
+                AppLogger.log(
+                    if (ok) AppLogger.Level.I else AppLogger.Level.W,
+                    "Conflict",
+                    "重装 ${app.label} → ${device.name}：" + if (ok) "成功" else "失败",
+                )
                 val msg = if (ok) "已卸载对方旧包并重装 ${app.label} 成功" else "已卸载对方旧包，但重装 ${app.label} 失败，请重试"
                 val rec = SyncRecord(
                     id = UUID.randomUUID().toString(),
@@ -844,10 +856,12 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private fun showFailureNotice(f: SyncEngine.FailureNotice) {
         reinstallTimeoutJob?.cancel()
         _failureNotice.value = f
+        AppLogger.w("Failure", "${f.appLabel} → ${f.deviceName}：${f.info.title}" + (f.rawMessage.ifBlank { "" }.let { if (it.isBlank()) "" else " [$it]" }))
         if (f.info.kind != InstallFailures.Kind.SIGNATURE_MISMATCH) {
             _reinstallCountdown.value = 0
             return
         }
+        AppLogger.i("Conflict", "弹出「卸载对方并重装」确认：${f.appLabel} → ${f.deviceName}，${REINSTALL_CONFIRM_TIMEOUT_SEC} 秒未确认将跳过")
         reinstallTimeoutJob = viewModelScope.launch {
             for (sec in REINSTALL_CONFIRM_TIMEOUT_SEC downTo 1) {
                 _reinstallCountdown.value = sec
@@ -857,6 +871,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             if (_failureNotice.value?.packageName == f.packageName && _failureNotice.value?.deviceId == f.deviceId) {
                 _failureNotice.value = null
                 _reinstallCountdown.value = 0
+                AppLogger.i("Conflict", "超时未确认，跳过重装 ${f.appLabel} → ${f.deviceName}（对方旧包未改动）")
                 _toast.value = "超时未确认，已跳过重装 ${f.appLabel}（对方旧包未改动）"
             }
         }

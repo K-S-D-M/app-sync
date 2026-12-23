@@ -73,6 +73,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
     val pairMessage by vm.pairMessage.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
+    var showLogs by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(toast) {
         toast?.let { snackbar.showSnackbar(it); vm.consumeToast() }
@@ -171,6 +172,11 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         return
     }
 
+    if (showLogs) {
+        LogScreen { showLogs = false }
+        return
+    }
+
     if (qrScanning) {
         QrScanScreen(onScanned = { vm.onQrScanned(it) }, onBack = { vm.stopQrScan() })
         return
@@ -197,6 +203,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     actionIconContentColor = scheme.onSurfaceVariant,
                 ),
                 actions = {
+                    IconButton(onClick = { showLogs = true }) { Icon(Icons.Default.Article, "运行日志") }
                     IconButton(onClick = { showHelp = true }) { Icon(Icons.Default.HelpOutline, "使用引导") }
                     IconButton(onClick = { tab = 3 }) { Icon(Icons.Default.Settings, "设置") }
                 },
@@ -232,7 +239,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                 0 -> AppsTab(vm)
                 1 -> DevicesTab(vm)
                 2 -> HistoryTab(vm)
-                else -> SettingsTab(vm, onBack = { tab = 0 }, onHelp = { showHelp = true })
+                else -> SettingsTab(vm, onBack = { tab = 0 }, onHelp = { showHelp = true }, onLogs = { showLogs = true })
             }
         }
     }
@@ -977,7 +984,7 @@ fun HistoryTab(vm: SyncViewModel) {
 }
 
 @Composable
-fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}) {
+fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, onLogs: () -> Unit = {}) {
     val mode by vm.themeMode.collectAsState()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -1032,6 +1039,27 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}) 
                 Column(Modifier.weight(1f)) {
                     Text("使用引导（全部功能说明）", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     Text("首页、多设备同时推送、对比双向同步、签名冲突处理、扫码配对等", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text("诊断", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(8.dp))
+        Card(
+            Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().clickable { onLogs() }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.Article, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("运行日志", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("查看连接、扫描、安装、签名冲突与跳过记录，支持筛选和分享导出", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

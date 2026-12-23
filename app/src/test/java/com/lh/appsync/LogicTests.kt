@@ -121,6 +121,23 @@ class LogicTests {
         assertEquals(listOf("192.168.1.10", "192.168.1.20"), avail.map { it.ip })
     }
 
+    // ---------- 运行日志：环形上限、倒序查看、导出、清空 ----------
+    @Test
+    fun appLoggerBufferAndExport() {
+        AppLogger.clear()
+        AppLogger.i("T", "第一条")
+        AppLogger.w("T", "第二条\n带换行")
+        AppLogger.e("T", "第三条")
+        val snap = AppLogger.snapshot()
+        assertEquals(3, snap.size)
+        assertEquals("第三条", snap[0].message) // 最新在前
+        assertEquals(AppLogger.Level.E, snap[0].level)
+        assertEquals("第二条 带换行", AppLogger.exportText().lines()[1].substringAfter("W/T "))
+        AppLogger.clear()
+        assertTrue(AppLogger.snapshot().isEmpty())
+        assertEquals("", AppLogger.exportText())
+    }
+
     // ---------- 自签证书生成：能被 JDK 解析、公钥与私钥匹配、签名可验证 ----------
     @Test
     fun selfSignedCertIsValid() {
