@@ -67,7 +67,7 @@ fun PendingInboxCard(vm: SyncViewModel) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (pending.isEmpty()) "待同步收件箱" else "待同步 ${pending.size} 个应用",
@@ -81,14 +81,7 @@ fun PendingInboxCard(vm: SyncViewModel) {
                     Button(onClick = { vm.syncPending() }, enabled = !busy) { Text("一键同步") }
                 }
             }
-            if (pending.isEmpty() && !checking) {
-                Text(
-                    "点「检查待同步」对比已启用设备，只列本机更新/对方没有的应用",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            pending.take(8).forEach { item ->
+            pending.take(5).forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(item.app.icon, size = 36)
                     Spacer(Modifier.width(8.dp))
@@ -106,8 +99,8 @@ fun PendingInboxCard(vm: SyncViewModel) {
                     TextButton(onClick = { vm.excludePending(item.app.packageName) }) { Text("排除") }
                 }
             }
-            if (pending.size > 8) {
-                Text("…还有 ${pending.size - 8} 个", style = MaterialTheme.typography.labelSmall,
+            if (pending.size > 5) {
+                Text("…还有 ${pending.size - 5} 个", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (excluded.isNotEmpty()) {
@@ -143,7 +136,7 @@ fun AppsTab(vm: SyncViewModel) {
                     IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, "清空") }
                 }
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(50.dp),
             singleLine = true,
             shape = RoundedCornerShape(28.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -154,7 +147,7 @@ fun AppsTab(vm: SyncViewModel) {
         val filter by vm.filter.collectAsState()
         val scanning by vm.scanning.collectAsState()
         SingleChoiceSegmentedButtonRow(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(38.dp),
         ) {
             val labels = listOf("第三方" to AppFilter.THIRD_PARTY, "系统" to AppFilter.SYSTEM, "全部" to AppFilter.ALL)
             labels.forEachIndexed { i, (label, f) ->
@@ -185,16 +178,6 @@ fun AppsTab(vm: SyncViewModel) {
                     TextButton(onClick = { vm.clearDeviceSelection() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("全部") }
                 }
             }
-            if (enabledDevices.size >= 2) {
-                val picked = selectedDeviceIds.size
-                Text(
-                    if (picked == 0) "已添加 ${enabledDevices.size} 台：点设备名可只推其中几台，不选则全部推送"
-                    else "已选 $picked 台：一次同步会依次推送到这 $picked 台（可多选）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
         }
 
         if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
@@ -208,7 +191,7 @@ fun AppsTab(vm: SyncViewModel) {
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(40.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -272,7 +255,7 @@ fun AppsTab(vm: SyncViewModel) {
                     onToggle = { vm.toggleSelect(app.packageName) },
                 )
             }
-            item { Spacer(Modifier.height(88.dp)) }
+            item { Spacer(Modifier.height(8.dp)) }
         }
 
         Surface(
@@ -281,14 +264,14 @@ fun AppsTab(vm: SyncViewModel) {
             shadowElevation = 0.dp,
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
                     onClick = { vm.startSync() },
                     enabled = !busy && selected.isNotEmpty(),
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(24.dp),
                 ) {
                     if (busy) {
@@ -311,7 +294,7 @@ fun AppsTab(vm: SyncViewModel) {
                     OutlinedButton(
                         onClick = { vm.stopSync() },
                         enabled = !stopping,
-                        modifier = Modifier.height(48.dp),
+                        modifier = Modifier.height(44.dp),
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text(if (stopping) "正在停止…" else "停止") }
@@ -325,15 +308,15 @@ fun AppsTab(vm: SyncViewModel) {
 fun AppRow(app: AppEntry, checked: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(app.icon)
+        AppIcon(app.icon, size = 40)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 app.label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
