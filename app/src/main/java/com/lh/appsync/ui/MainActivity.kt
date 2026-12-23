@@ -220,7 +220,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
             )
         },
         bottomBar = {
-            NavigationBar(modifier = Modifier.height(64.dp), containerColor = scheme.surfaceContainer, tonalElevation = 0.dp) {
+            NavigationBar(modifier = Modifier.height(80.dp), containerColor = scheme.surfaceContainer, tonalElevation = 0.dp) {
                 NavigationBarItem(
                     selected = tab == 0,
                     onClick = { tab = 0 },
