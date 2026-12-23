@@ -241,10 +241,13 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 items(displayed, key = { it.packageName }) { it ->
                     val checked = it.packageName in selected
                     val ignored = it.packageName in ignoredApps
-                    val canSync = !ignored && (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER ||
-                        it.kind == DeviceCompare.DiffKind.ONLY_LOCAL ||
-                        it.kind == DeviceCompare.DiffKind.REMOTE_NEWER ||
-                        it.kind == DeviceCompare.DiffKind.ONLY_REMOTE)
+                    val canSync = !ignored &&
+                        (
+                            it.kind == DeviceCompare.DiffKind.LOCAL_NEWER ||
+                                it.kind == DeviceCompare.DiffKind.ONLY_LOCAL ||
+                                it.kind == DeviceCompare.DiffKind.REMOTE_NEWER ||
+                                it.kind == DeviceCompare.DiffKind.ONLY_REMOTE
+                            )
                     Box(Modifier.animateItem()) {
                         CompareRow(it, checked, canSync, ignored) { if (canSync) vm.toggleCompare(it.packageName) }
                     }

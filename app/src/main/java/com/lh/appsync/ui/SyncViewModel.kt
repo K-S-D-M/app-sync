@@ -183,6 +183,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ignoredApps = MutableStateFlow<Set<String>>(emptySet())
     val ignoredApps: StateFlow<Set<String>> = _ignoredApps.asStateFlow()
+
     /** 兼容旧命名：待同步排除名单即全局忽略名单（同一份数据） */
     val pendingExcluded: StateFlow<Set<String>> get() = ignoredApps
 

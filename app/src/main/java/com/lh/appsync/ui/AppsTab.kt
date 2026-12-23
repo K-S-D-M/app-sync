@@ -411,12 +411,18 @@ fun AppRow(
             if (ignored) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.apps_restore)) },
-                    onClick = { menuOpen = false; onRestore() }
+                    onClick = {
+                        menuOpen = false
+                        onRestore()
+                    }
                 )
             } else {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.apps_ignore)) },
-                    onClick = { menuOpen = false; onIgnore() }
+                    onClick = {
+                        menuOpen = false
+                        onIgnore()
+                    }
                 )
             }
         }
