@@ -7,14 +7,14 @@ import android.content.pm.PackageInstaller
 import java.io.File
 
 /**
- * 把从对方手机拉回来的 APK 装到本机。
- * 用 PackageInstaller 会话，系统会弹安装确认（Android 自带行为；本 App 不申请安装权限）。
+ * 将从目标设备拉回的 APK 安装至本设备。
+ * 使用 PackageInstaller 会话，系统将显示安装确认对话框（Android 内置行为；本应用不申请安装权限）。
  */
 object LocalInstaller {
 
     private const val ACTION_RESULT = "com.lh.appsync.INSTALL_RESULT"
 
-    /** 提交一组 APK（base + splits）到本机安装；返回 sessionId，失败抛异常 */
+    /** 提交一组 APK（base 与 splits）至本设备安装；返回 sessionId，失败时抛出异常 */
     fun install(ctx: Context, packageName: String, files: List<File>): Int {
         val pi = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {

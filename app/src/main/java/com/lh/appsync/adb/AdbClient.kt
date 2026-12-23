@@ -20,14 +20,14 @@ import okio.Buffer
 import okio.source
 
 /**
- * 用 dadb（纯 Kotlin ADB 客户端）连局域网设备，不需要 adb 二进制，也不需要 root。
+ * 使用 dadb（纯 Kotlin ADB 客户端）连接局域网设备，无需 adb 二进制文件，亦无需 root。
  *
- * dadb 1.2.9 的 install()：成功返回 Unit，失败抛 IOException。
- * 前提：目标设备已 `adb tcpip 5555`（或已通过无线调试配对并连上随机端口）且在同一 WiFi。
+ * dadb 1.2.9 的 install()：成功时返回 Unit，失败时抛出 IOException。
+ * 前提：目标设备已 `adb tcpip 5555`（或已通过无线调试配对并连接至随机端口）且位于同一 Wi-Fi 网络。
  */
 class AdbClient(private val keyPair: AdbKeyPair? = null) {
 
-    // dadb 不传 keyPair 会读 ~/.android/adbkey（安卓上不可用）导致握手无响应，必须用本机生成的密钥对
+    // dadb 未传入 keyPair 时会读取 ~/.android/adbkey（在 Android 上不可用），导致握手无响应；须使用本设备生成的密钥对
     private fun make(host: String, port: Int, connectTimeout: Int, socketTimeout: Int) = Dadb.create(host, port, keyPair = keyPair, connectTimeout = connectTimeout, socketTimeout = socketTimeout)
 
     data class DeviceInfo(
@@ -35,19 +35,19 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         val marketName: String,
         val androidVersion: String,
         val sdk: Int,
-        /** 稳定身份：无线调试端口变化后靠它认回同一台设备 */
+        /** 稳定身份标识：无线调试端口变化后，据此识别同一台设备 */
         val androidId: String = "",
         val serial: String = ""
     )
 
-    /** 连接并握手，返回设备信息；失败抛异常 */
+    /** 连接并完成握手，返回设备信息；失败时抛出异常 */
     suspend fun connect(host: String, port: Int = 5555): DeviceInfo = withContext(Dispatchers.IO) {
         val dadb = make(host, port, 8000, 15000)
         try {
             val model = dadb.shell("getprop ro.product.model").output.trim()
             val ver = dadb.shell("getprop ro.build.version.release").output.trim()
             val sdk = dadb.shell("getprop ro.build.version.sdk").output.trim().toIntOrNull() ?: 0
-            // 销售名：MIUI/HyperOS 用 ro.product.marketname，其它 ROM 可能有 ro.product.odm.marketname
+            // 销售名：MIUI/HyperOS 用 ro.product.marketname，其他 ROM 可能有 ro.product.odm.marketname
             val market = dadb.shell("getprop ro.product.marketname").output.trim()
                 .ifBlank { dadb.shell("getprop ro.product.odm.marketname").output.trim() }
                 .ifBlank { dadb.shell("getprop ro.product.brand").output.trim() + " " + model }
@@ -66,18 +66,18 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
     /**
      * 安装一组 APK（base + splits）。
      *
-     * 单 APK：直接用 dadb.install（失败时异常文本就是 pm 的原始响应，能正确归类失败原因）。
+     * 单 APK：直接使用 dadb.install（失败时异常文本即 pm 的原始响应，可据此准确归类失败原因）。
      * 多 APK（split）：dadb 1.2.9 的 installMultiple 在 install-commit 失败时，
      *   把异常写成了 "failed to finalize session: $commitStream"（流对象的 toString），
-     *   真实报错（如 INSTALL_FAILED_UPDATE_INCOMPATIBLE）被丢掉，导致上层无法弹窗提示。
-     *   所以这里自己按 `cmd package install-create / install-write / install-commit` 走一遍，
+     *   真实错误信息（如 INSTALL_FAILED_UPDATE_INCOMPATIBLE）被丢弃，导致上层无法显示提示对话框。
+     *   因此此处自行按 `cmd package install-create / install-write / install-commit` 执行完整流程，
      *   并读取每条命令的响应文本作为异常信息。
      */
     /**
-     * 安装一组 APK（base + splits），统一走 install-create/write/commit 会话流程，
-     * 分块写入并回调字节进度；写完切到 INSTALLING 阶段（对方安装中）。
-     * 失败统一抛 IOException("Install failed: <pm 原始输出>")，保留真实报错供归类。
-     * 不支持 cmd 的极老设备回退 dadb.install（无字节进度）。
+     * 安装一组 APK（base + splits），统一采用 install-create/write/commit 会话流程，
+     * 分块写入并回调字节进度；写入完成后切换至 INSTALLING 阶段（目标设备安装中）。
+     * 失败时统一抛出 IOException("Install failed: <pm 原始输出>")，保留原始错误信息以供归类。
+     * 不支持 cmd 的较旧设备回退至 dadb.install（无字节进度）。
      */
     suspend fun install(
         host: String,
@@ -132,7 +132,7 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
             }
             val resp = dadb.execCmd("package", "install-write", "-S", apk.length().toString(), sessionId, apk.name, "-")
                 .use { stream: AdbStream ->
-                    // 分块写入并计数：每块 256KB，进度回调节流到约 200ms 一次
+                    // 分块写入并计数：每块 256KB，进度回调间隔限制为约 200ms 一次
                     apk.inputStream().use { input ->
                         val buf = ByteArray(256 * 1024)
                         while (true) {
@@ -162,8 +162,8 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
     }
 
     /**
-     * 同步前预检：一次连接批量拉对方版本表、ABI、密度、剩余空间；
-     * 签名逐包尽力而为（dumpsys 解析，查不到不阻断）。失败返回 null（不阻断同步）。
+     * 同步前预检：通过一次连接批量获取目标设备的版本表、ABI、屏幕密度与剩余空间；
+     * 签名逐包尽力查询（通过 dumpsys 解析，无法查询时不阻断）。失败时返回 null（不阻断同步）。
      */
     suspend fun preflight(host: String, port: Int, packages: List<String>): Preflight.RemoteInfo? = withContext(Dispatchers.IO) {
         val dadb = make(host, port, 8000, 30000)
@@ -184,7 +184,7 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
                 Preflight.parseDfFreeBytes(dadb.shell("df -k /data").output)
             }.getOrDefault(-1L)
             val signers = mutableMapOf<String, String>()
-            // 只对对方已装的包查签名（冲突风险所在），逐个 dumpsys，失败跳过
+            // 仅查询目标设备已安装应用包的签名（签名冲突风险所在），逐个执行 dumpsys，失败时跳过
             for (pkg in packages) {
                 if (pkg !in pkgs) continue
                 if (SyncCoordinator.isStopRequested()) break
@@ -203,7 +203,7 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         }
     }
 
-    /** 卸载对方设备上的指定包（签名冲突时先卸再装） */
+    /** 卸载目标设备上的指定应用包（发生签名冲突时先卸载再重新安装） */
     suspend fun uninstall(host: String, port: Int, packageName: String) = withContext(Dispatchers.IO) {
         val dadb = make(host, port, 8000, 30000)
         try {
@@ -213,7 +213,7 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         }
     }
 
-    /** 拉取设备上全部第三方包 + 版本号（一条命令搞定） */
+    /** 获取设备上全部第三方应用包及版本号（通过一条命令完成） */
     suspend fun remotePackages(host: String, port: Int): Map<String, Long> = withContext(Dispatchers.IO) {
         val dadb = make(host, port, 8000, 20000)
         try {
@@ -224,7 +224,7 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         }
     }
 
-    /** 查询对方某包在设备上的 APK 路径（base.apk + split APKs），一条命令 */
+    /** 查询指定应用包在目标设备上的 APK 路径（base.apk 与 split APKs），通过一条命令完成 */
     suspend fun remoteApkPaths(host: String, port: Int, packageName: String): List<String> = withContext(Dispatchers.IO) {
         val dadb = make(host, port, 8000, 20000)
         try {
@@ -237,9 +237,9 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
     }
 
     /**
-     * 从对方设备把 APK 文件逐个拉回来；返回本地文件（按 remotePaths 顺序）。
-     * dadb.pull 是不透明的同步协议传输，这里先 stat 拿总大小、再轮询本地文件
-     * 长度回调字节进度（约 200ms 一次）；拿不到总大小时 totalBytes=0 只显示已拉字节。
+     * 从目标设备逐个拉回 APK 文件；返回本地文件（按 remotePaths 顺序）。
+     * dadb.pull 为不透明的同步协议传输，此处先通过 stat 获取总大小，再轮询本地文件
+     * 长度回调字节进度（约 200ms 一次）；无法获取总大小时 totalBytes=0，仅显示已拉回的字节数。
      */
     suspend fun pullApks(
         host: String,

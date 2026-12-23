@@ -21,11 +21,11 @@ import com.lh.appsync.ui.MainActivity
 
 /**
  * 同步期间的前台服务：
- *  - 让系统知道“正在干正事”，降低 App 切后台后被限流/杀进程的概率；
- *  - 持有一把 PARTIAL_WAKE_LOCK + WiFiLock，保证息屏后 CPU 和 WiFi 不休眠，
- *    避免装到一半 ADB 连接被断掉；
- *  - 通知栏显示当前进度（应用/设备），点击可回到 App。
- * 停止同步由 SyncViewModel 调 SyncService.stop()，本服务不负责业务逻辑。
+ *  - 向系统表明应用正在执行重要任务，降低应用切换至后台后被限流或终止进程的概率；
+ *  - 持有 PARTIAL_WAKE_LOCK 与 WiFiLock，确保息屏后 CPU 与 Wi-Fi 不进入休眠，
+ *    避免安装过程中 ADB 连接中断；
+ *  - 通知栏显示当前进度（应用与设备），点击后可返回应用。
+ * 停止同步由 SyncViewModel 调用 SyncService.stop() 实现，本服务不负责业务逻辑。
  */
 class SyncService : Service() {
 
@@ -39,7 +39,7 @@ class SyncService : Service() {
         private const val ACTION_START = "com.lh.appsync.SYNC_START"
         private const val EXTRA_TEXT = "text"
 
-        /** 启动前台服务并显示初始进度文案 */
+        /** 启动前台服务并显示初始进度文本 */
         fun start(ctx: Context, text: String) {
             runCatching {
                 val i = Intent(ctx, SyncService::class.java).setAction(ACTION_START).putExtra(EXTRA_TEXT, text)
@@ -47,7 +47,7 @@ class SyncService : Service() {
             }
         }
 
-        /** 更新进度通知（直接 notify 同 ID，不需要再次 startService，后台调用也安全） */
+        /** 更新进度通知（直接以相同 ID 调用 notify，无需再次调用 startService，在后台调用亦安全） */
         fun update(ctx: Context, text: String) {
             runCatching {
                 val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -99,7 +99,7 @@ class SyncService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        // CPU 保持唤醒：30 分钟上限兜底，正常同步结束会主动释放
+        // CPU 保持唤醒：最长 30 分钟，正常同步结束时主动释放
         runCatching {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AppSync:sync").apply {
@@ -107,7 +107,7 @@ class SyncService : Service() {
                 acquire(30 * 60 * 1000L)
             }
         }
-        // WiFi 保持高性能：在 WiFi 锁（不是多播锁），息屏时不断流
+        // 保持 Wi-Fi 高性能模式：使用 Wi-Fi 锁（而非多播锁），息屏时不中断数据传输
         runCatching {
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "AppSync:wifi").apply {
@@ -121,7 +121,7 @@ class SyncService : Service() {
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: L10n.get(R.string.sync_service_syncing)
         val notif = build(this, text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Android 10+ 带类型启动前台服务；必须与 Manifest 里的 foregroundServiceType="dataSync" 对应
+            // Android 10 及以上版本以指定类型启动前台服务；须与 Manifest 中的 foregroundServiceType="dataSync" 对应
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
             startForeground(NOTIF_ID, notif)

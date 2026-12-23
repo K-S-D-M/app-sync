@@ -7,7 +7,7 @@ import android.content.Context
 import com.lh.appsync.R
 import com.lh.appsync.data.L10n
 
-/** 安装类失败的系统通知（无权限或渠道不可用则静默失败，弹窗仍会显示） */
+/** 安装类失败的系统通知（无权限或通知渠道不可用时静默失败，对话框仍将显示） */
 object SystemNotifier {
     private const val CHANNEL_ID = "sync_install_failures"
 

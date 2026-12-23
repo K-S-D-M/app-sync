@@ -17,10 +17,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/** P0 鉴权/请求解析、更新校验、字节进度、预检、网段等纯逻辑测试 */
+/** 鉴权与请求解析、更新校验、字节进度、预检、网段等纯逻辑测试 */
 class SecurityAndProgressTests {
 
-    // ---------- HTTP 请求解析（含中文 body 按字节读） ----------
+    // ---------- HTTP 请求解析（包含中文请求体按字节读取） ----------
     @Test
     fun parseRequestWithChineseBody() {
         val body = """{"name":"热点主机-测试","action":"update"}"""
@@ -121,7 +121,7 @@ class SecurityAndProgressTests {
         assertTrue(text.contains("47%"))
         assertTrue(text.contains("/s"))
         val done = ByteProgress(total, total, TransferPhase.INSTALLING, 0, 20_000)
-        assertEquals(100, done.percent) // INSTALLING 文案走字符串资源，单测无 Application 不校验文案
+        assertEquals(100, done.percent) // INSTALLING 文本来自字符串资源；单元测试无 Application，不校验文本内容
     }
 
     // ---------- 预检 ----------
@@ -153,7 +153,7 @@ class SecurityAndProgressTests {
             Preflight.Decision.SKIP_SPACE,
             Preflight.check("com.b", 6, 100L * 1024 * 1024, listOf("base.apk"), null, remote).decision
         )
-        // 查不到信息不阻断
+        // 无法查询信息时不阻断
         assertEquals(
             Preflight.Decision.PROCEED,
             Preflight.check("com.c", 1, 1000, listOf("base.apk"), null, null).decision

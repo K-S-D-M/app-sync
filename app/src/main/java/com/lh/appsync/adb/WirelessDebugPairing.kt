@@ -1,14 +1,14 @@
 package com.lh.appsync.adb
 
 /**
- * Android 11+ 的无线调试配对：
- *   1. 对方扫 QR（WIFI:T:ADB;S:<service>;P:<password>;;）后，
- *      对方会广播 mDNS 服务压缩在 adb-tls-pairing._tcp 里；
- *   2. 我们做 TLS 连接到 [service]/[pairing_port]，用 SPAKE2 协商；
- *   3. 协商成功后对方会广播 adb-tls-connect._tcp，端口即普通 adb 端口。
+ * Android 11 及以上版本的无线调试配对：
+ *   1. 目标设备扫描二维码（WIFI:T:ADB;S:<service>;P:<password>;;）后，
+ *      目标设备将通过 adb-tls-pairing._tcp 广播 mDNS 服务；
+ *   2. 本设备与 [service]/[pairing_port] 建立 TLS 连接，并使用 SPAKE2 协商；
+ *   3. 协商成功后，目标设备将广播 adb-tls-connect._tcp，其端口即普通 adb 连接端口。
  *
  * 注：本文件只负责解析二维码文本 `WIFI:T:ADB;S:<service>;P:<password>;;`；
- * 真正的配对握手在 WirelessPairing.kt，SPAKE2 在 Spake2.java（自研纯 Java 实现，无 BouncyCastle 依赖）。
+ * 实际的配对握手位于 WirelessPairing.kt，SPAKE2 位于 Spake2.java（自行实现的纯 Java 版本，无 BouncyCastle 依赖）。
  */
 object WirelessDebugQr {
 

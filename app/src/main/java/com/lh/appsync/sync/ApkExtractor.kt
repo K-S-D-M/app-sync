@@ -13,21 +13,21 @@ import java.io.FileOutputStream
 /**
  * 取得已安装应用的 APK 文件（base + splits）。
  *
- * 免拷贝直传：/data/app/<hash>/<pkg>/base.apk 对 other 位可读时，直接把
- * sourceDir / splitSourceDirs 原文件交给发送端流式读取，不再先拷一份到
- * cacheDir（大应用省一份磁盘与时间）。源文件不可读时才回退拷贝，
- * 拷贝前先查 cache 分区剩余空间。
+ * 免复制直传：/data/app/<hash>/<pkg>/base.apk 对 other 权限位可读时，直接将
+ * sourceDir 与 splitSourceDirs 原文件交由发送端流式读取，不再预先复制一份至
+ * cacheDir（对于大型应用，可节省磁盘空间与时间）。仅在源文件不可读时回退至复制，
+ * 复制前先检查缓存分区剩余空间。
  */
 object ApkExtractor {
 
     data class Result(
-        /** 临时拷贝目录；直传时为 null（不要删源文件！） */
+        /** 临时复制目录；直传时为 null（不得删除源文件） */
         val dir: File?,
         val apkFiles: List<File>,
         val totalBytes: Long,
         val copied: Boolean
     ) {
-        /** 用完清理：只删自己拷的临时目录，直传源文件绝不能动 */
+        /** 使用后清理：仅删除自行复制的临时目录，不得修改直传源文件 */
         fun cleanup() {
             if (copied) dir?.let { runCatching { it.deleteRecursively() } }
         }
@@ -50,12 +50,12 @@ object ApkExtractor {
             .filter { it.exists() && it.length() > 0 }
         if (sources.isEmpty()) throw IllegalStateException(L10n.get(R.string.sync_extract_cannot_read_apk, packageName))
 
-        // 直传：全部源文件可读就直接用
+        // 直传：全部源文件可读时直接使用
         if (sources.all { it.canRead() }) {
             return Result(null, sources, sources.sumOf { it.length() }, copied = false)
         }
 
-        // 回退拷贝：先查空间
+        // 回退至复制：先检查空间
         val total = sources.sumOf { it.length() }
         val free = runCatching { StatFs(context.cacheDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE)
         if (free < total) {
@@ -79,7 +79,7 @@ object ApkExtractor {
         return Result(outDir, files, copiedBytes, copied = true)
     }
 
-    /** 本机应用签名摘要（SHA-256 hex），预检比对用；取不到返回 null */
+    /** 本设备应用签名摘要（SHA-256 十六进制），供预检比对；无法获取时返回 null */
     fun localSignerDigest(context: Context, packageName: String): String? = runCatching {
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
@@ -99,7 +99,7 @@ object ApkExtractor {
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }.getOrNull()
 
-    /** 拷贝后校验字节数一致，避免读到截断文件 */
+    /** 复制后校验字节数一致，避免读取到截断文件 */
     private fun copy(src: File, dst: File) {
         FileInputStream(src).use { input ->
             FileOutputStream(dst).use { output ->

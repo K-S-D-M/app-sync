@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
 class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
-        /** 「卸载对方并重装」确认弹窗超时（秒）：超时未点确定则默认跳过重装，不卡住流程 */
+        /** 卸载目标设备应用并重新安装的确认对话框超时时间（秒）：超时未确认时默认跳过重新安装，避免阻塞流程 */
         const val REINSTALL_CONFIRM_TIMEOUT_SEC = 30
     }
 
@@ -83,14 +83,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    /** 已点“停止”，正在等当前这一项安装结束（此时按钮显示“正在停止…”） */
+    /** 已点击“停止”，正在等待当前项目安装结束（此时按钮显示“正在停止…”） */
     private val _stopping = MutableStateFlow(false)
     val stopping: StateFlow<Boolean> = _stopping.asStateFlow()
 
-    /** 当前同步/拉取任务句柄，用于停止 */
+    /** 当前同步或拉回任务的句柄，用于停止任务 */
     private var syncJob: Job? = null
 
-    /** 首页「发送到」要推送的设备ID集合；空 = 所有已启用设备 */
+    /** 首页“发送到”所选推送目标设备的 ID 集合；为空时表示所有已启用设备 */
     private val _selectedDeviceIds = MutableStateFlow<Set<String>>(emptySet())
     val selectedDeviceIds: StateFlow<Set<String>> = _selectedDeviceIds.asStateFlow()
 
@@ -113,13 +113,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _compareHint = MutableStateFlow<String?>(null)
     val compareHint: StateFlow<String?> = _compareHint.asStateFlow()
 
-    /** 对比页用的本机三方应用快照（不含系统应用），推送时从这里取 APK 条目 */
+    /** 对比页使用的本设备第三方应用快照（不含系统应用），推送时从中获取 APK 条目 */
     private var compareLocalApps: Map<String, AppEntry> = emptyMap()
 
-    /** 反向拉取（对方更新/仅对方有）：待拉取时记住设备信息，便于写入历史 */
+    /** 拉回（目标设备版本较新或仅目标设备已安装）：待拉回时记录设备信息，以便写入历史记录 */
     private var pullDevice: TargetDevice? = null
 
-    /** 已提交给系统安装器、但还没收到结果的拉取数量（全部返回后再刷新对比页，避免每装一个就重载一次） */
+    /** 已提交至系统安装程序、但尚未收到结果的拉回数量（全部返回后再刷新对比页，避免每安装一个应用即重新加载一次） */
     private var pendingPullResults = 0
 
     // ---- 局域网发现 ----
@@ -129,30 +129,30 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _scanningLan = MutableStateFlow(false)
     val scanningLan: StateFlow<Boolean> = _scanningLan.asStateFlow()
 
-    /** 扫描结果正在逐个做 ADB 连接验证（true 时界面显示“验证中…”） */
+    /** 正在逐个对扫描结果执行 ADB 连接验证（为 true 时界面显示“验证中…”） */
     private val _verifyingFound = MutableStateFlow(false)
     val verifyingFound: StateFlow<Boolean> = _verifyingFound.asStateFlow()
 
-    /** 验证扫描结果的协程句柄，重新扫描时取消旧的验证 */
+    /** 验证扫描结果的协程句柄；重新扫描时取消旧的验证任务 */
     private var verifyJob: Job? = null
 
-    /** 当前网络环境（本机 WiFi IP、热点网关 IP、是否开着 VPN/代理虚拟网卡）；null 表示还没检测 */
+    /** 当前网络环境（本设备 Wi-Fi IP、热点网关 IP、VPN 或代理虚拟网卡是否开启）；为 null 时表示尚未检测 */
     private val _netInfo = MutableStateFlow<LanScanner.NetInfo?>(null)
     val netInfo: StateFlow<LanScanner.NetInfo?> = _netInfo.asStateFlow()
 
-    /** 点扫描时发现虚拟网卡 → 非 null 时设备页弹出引导弹窗，建议关闭代理；关闭弹窗置回 null */
+    /** 点击扫描时发现虚拟网卡后置为非 null，设备页随即显示引导对话框并建议关闭代理；关闭对话框后恢复为 null */
     private val _vpnNotice = MutableStateFlow<LanScanner.NetInfo?>(null)
     val vpnNotice: StateFlow<LanScanner.NetInfo?> = _vpnNotice.asStateFlow()
 
-    // ---- 安装失败提醒（弹窗 + 系统通知）----
+    // ---- 安装失败提醒（对话框与系统通知）----
     private val _failureNotice = MutableStateFlow<SyncEngine.FailureNotice?>(null)
     val failureNotice: StateFlow<SyncEngine.FailureNotice?> = _failureNotice.asStateFlow()
 
-    /** 「卸载对方并重装」确认弹窗的剩余秒数（0 = 无倒计时 / 非重装确认） */
+    /** 卸载目标设备应用并重新安装的确认对话框剩余秒数（0 表示无倒计时或当前并非重新安装确认） */
     private val _reinstallCountdown = MutableStateFlow(0)
     val reinstallCountdown: StateFlow<Int> = _reinstallCountdown.asStateFlow()
 
-    /** 重装确认超时任务句柄，弹窗关闭/确认时取消 */
+    /** 重新安装确认的超时任务句柄；关闭或确认对话框时取消 */
     private var reinstallTimeoutJob: Job? = null
 
     private val _guide = MutableStateFlow<ConnectGuide?>(null)
@@ -170,8 +170,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     data class ConnectGuide(val host: String, val port: Int, val reason: String)
 
-    // ---- 待同步收件箱 ----
-    /** 一条待同步：本机应用 + 需要更新的目标设备（对方版本） */
+    // ---- 待同步 ----
+    /** 一条待同步记录：本设备应用及需要更新的目标设备（包含目标设备版本） */
     data class PendingTarget(val device: TargetDevice, val remoteVersionCode: Long)
     data class PendingItem(val app: AppEntry, val targets: List<PendingTarget>)
 
@@ -184,10 +184,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _ignoredApps = MutableStateFlow<Set<String>>(emptySet())
     val ignoredApps: StateFlow<Set<String>> = _ignoredApps.asStateFlow()
 
-    /** 兼容旧命名：待同步排除名单即全局忽略名单（同一份数据） */
+    /** 兼容旧命名：原待同步排除名单即全局忽略名单（为同一份数据） */
     val pendingExcluded: StateFlow<Set<String>> get() = ignoredApps
 
-    /** 拉取进度文字（反向拉回字节进度） */
+    /** 拉回进度文本（拉回过程的字节进度） */
     private val _pullProgress = MutableStateFlow<String?>(null)
     val pullProgress: StateFlow<String?> = _pullProgress.asStateFlow()
 
@@ -207,7 +207,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 本机安装器结果（反向拉取时由系统弹窗确认后回调） */
+    /** 本设备安装程序结果（拉回时由系统对话框确认后回调） */
     private fun onLocalInstallResult(ev: InstallResultBus.Event) {
         InstallResultBus.consume()
         val dev = pullDevice ?: return
@@ -233,8 +233,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             SystemNotifier.notifyFailure(getApplication(), L10n.get(R.string.sync_pull_install_failed_title), ev.packageName, rawMsg)
         }
         viewModelScope.launch {
-            // 安装完成后重新扫一次本机应用，拿到“刚装上的版本”，历史记录才准确
-            // （旧逻辑取的是安装前列表，仅对方有的应用会记成 versionCode=0）
+            // 安装完成后重新扫描一次本设备应用，以获取刚安装的版本，确保历史记录准确
+            // （旧逻辑使用安装前列表，仅目标设备已安装的应用会被记录为 versionCode=0）
             val local = withContext(Dispatchers.IO) {
                 scanner.scan(AppFilter.THIRD_PARTY).firstOrNull { it.packageName == ev.packageName }
             } ?: _apps.value.firstOrNull { it.packageName == ev.packageName }
@@ -254,7 +254,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _toast.value = if (ok) L10n.get(R.string.sync_installed_from_peer, label) else L10n.get(R.string.sync_label_message, label, msg)
             if (ok) refreshApps(rescan = false)
 
-            // 全部拉取结果都回来后，再刷新一次对比页
+            // 全部拉回结果返回后，再刷新一次对比页
             pendingPullResults = (pendingPullResults - 1).coerceAtLeast(0)
             if (pendingPullResults == 0) {
                 pullDevice?.let { d -> if (_compareDevice.value?.id == d.id) openCompare(d) }
@@ -267,7 +267,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { store.saveThemeMode(mode) }
     }
 
-    /** 切换应用内语言：持久化后由调用方 recreate Activity 立即生效 */
+    /** 切换应用内语言：持久化后由调用方重新创建 Activity，以立即生效 */
     fun setLanguage(language: AppLanguage, onSaved: () -> Unit = {}) {
         _language.value = language
         viewModelScope.launch {
@@ -322,7 +322,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 _toast.value = L10n.get(R.string.sync_device_already_in_list, f.ip)
                 return@launch
             }
-            // 名称优先级：已验证读到的销售名/型号 > 热点网关 > 默认 IP 名
+            // 名称优先级：经验证读取的销售名称或型号 > 热点网关 > 默认 IP 名称
             val label = f.deviceName.ifBlank { if (f.isGateway) L10n.get(R.string.sync_hotspot_host_name, f.ip) else L10n.get(R.string.sync_device_name, f.ip) }
             val d = TargetDevice(
                 id = UUID.randomUUID().toString(),
@@ -341,7 +341,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 一键把扫描结果中所有 ADB 验证可用的设备加入列表（跳过已存在的） */
+    /** 批量将扫描结果中所有经 ADB 验证可用的设备加入列表（跳过已存在的设备） */
     fun addAllAvailableFound() {
         viewModelScope.launch {
             val candidates = LanScanner.availableDevices(_found.value)
@@ -367,7 +367,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 把 WiFi 网关（连着对方手机热点时，网关就是对方手机 IP）一键添加为设备，端口默认 5555 */
+    /** 将 Wi-Fi 网关（连接目标设备热点时，网关即目标设备 IP）添加为设备，端口默认为 5555 */
     fun addGatewayDevice(gateway: String, port: Int = 5555) {
         viewModelScope.launch {
             val dup = _devices.value.any { it.host == gateway && it.port == port }
@@ -382,7 +382,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 编辑设备：改名称/IP/端口（用于对方换 IP 或改名） */
+    /** 编辑设备：修改名称、IP 或端口（用于目标设备更换 IP 或名称的情形） */
     fun updateDevice(id: String, name: String, host: String, port: Int) {
         viewModelScope.launch {
             _devices.value = _devices.value.map {
@@ -445,7 +445,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
                 AppLogger.w("Connect", "测试连接失败：${d.name} ${d.host}:${d.port} → $msg")
-                // 无线调试端口变化时用 mDNS + 稳定身份自动找回新端口
+                // 无线调试端口变化时，通过 mDNS 与稳定身份标识自动恢复新端口连接
                 val recovered = tryRecoverDevice(d)
                 if (recovered != null) {
                     _toast.value = L10n.get(R.string.sync_device_port_recovered, recovered.name, recovered.host, recovered.port)
@@ -472,10 +472,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _comparing.value = true
             try {
                 val remote = adb.remotePackages(device.host, device.port)
-                // 对比始终用「第三方应用」：不随首页筛选变成系统/全部，避免系统应用混进「仅本机独有」
+                // 对比始终使用“第三方应用”范围：不随首页筛选切换为系统应用或全部应用，避免系统应用混入仅本设备已安装的列表
                 val local = withContext(Dispatchers.IO) { scanner.scan(AppFilter.THIRD_PARTY) }
                 compareLocalApps = local.associateBy { it.packageName }
-                // 对比列表图标：本机同包名应用优先用本机图标（含系统应用），本机没有保持默认
+                // 对比列表图标：本设备存在同包名应用时优先使用本设备图标（含系统应用），不存在时保留默认图标
                 _compareItems.value = withContext(Dispatchers.IO) {
                     DeviceCompare.compare(local, remote).map { item ->
                         if (item.icon != null) {
@@ -505,21 +505,21 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _compareSelected.value = if (pkg in _compareSelected.value) _compareSelected.value - pkg else _compareSelected.value + pkg
     }
 
-    /** 一键：本机可推的（本机更新/仅本机有），不含反向 */
+    /** 批量勾选可推送应用（本设备版本较新或仅本设备已安装），不含拉回项 */
     fun selectSyncable(items: List<DeviceCompare.CompareItem>) {
         _compareSelected.value = _compareSelected.value + items
             .filter { (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL) && it.packageName !in _ignoredApps.value }
             .map { it.packageName }
     }
 
-    /** 一键：反向可拉的（对方更新/仅对方有） */
+    /** 批量勾选可拉回应用（目标设备版本较新或仅目标设备已安装） */
     fun selectPullable(items: List<DeviceCompare.CompareItem>) {
         _compareSelected.value = _compareSelected.value + items
             .filter { (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) && it.packageName !in _ignoredApps.value }
             .map { it.packageName }
     }
 
-    /** 一键添加：按差异类型勾选（可多选），不覆盖已选 */
+    /** 批量勾选：按差异类型勾选（可多选），不覆盖已选项目 */
     fun selectCompareByKinds(items: List<DeviceCompare.CompareItem>, kinds: Set<DeviceCompare.DiffKind>) {
         _compareSelected.value = _compareSelected.value + items
             .filter { it.kind in kinds && it.packageName !in _ignoredApps.value }
@@ -530,7 +530,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _compareSelected.value = emptySet()
     }
 
-    /** 从对比页执行：本机新的推过去，对方新的拉回来 */
+    /** 从对比页执行同步：本设备版本较新的应用推送至目标设备，目标设备版本较新的应用拉回本设备 */
     fun syncFromCompare() {
         val device = _compareDevice.value ?: return
         val pkgs = _compareSelected.value
@@ -581,7 +581,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _progress.value = null
                 if (engine.isStopRequested()) {
-                    // 停止后不再开始新的拉取
+                    // 停止后不再开始新的拉回
                 } else if (pullPkgs.isNotEmpty()) {
                     SyncService.update(app, L10n.quantity(R.plurals.sync_pull_waiting_install_confirm, pullPkgs.size))
                     pullFromDevice(device, pullPkgs)
@@ -603,7 +603,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 反向拉取：从对方手机 pm path → pull APK 到缓存 → 提交本机安装器（系统弹窗确认） */
+    /** 拉回：通过目标设备的 pm path 获取路径，将 APK 拉回至缓存，再提交至本设备安装程序（由系统对话框确认） */
     private suspend fun pullFromDevice(device: TargetDevice, pkgs: List<String>) {
         pullDevice = device
         val ctx = getApplication<Application>()
@@ -625,7 +625,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 _pullProgress.value = null
                 LocalInstaller.install(ctx, pkg, files)
                 submitted++
-                // 会话已提交（系统已把 APK 复制进安装会话），缓存里的副本可以立刻清掉，避免长期占用空间
+                // 会话已提交（系统已将 APK 复制至安装会话），缓存中的副本可立即清除，避免长期占用空间
                 runCatching { dir.deleteRecursively() }
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
@@ -659,7 +659,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     /** 解析端口输入（与 Agent 共用 PortParser） */
     fun parsePorts(text: String): List<Int> = PortParser.parse(text)
 
-    /** 重新检测当前网络（设备页进入时、扫描前后调用），结果给界面显示本机 IP / 网关 / 虚拟网卡状态 */
+    /** 重新检测当前网络（进入设备页时及扫描前后调用），结果供界面显示本设备 IP、网关与虚拟网卡状态 */
     fun refreshNetInfo() {
         viewModelScope.launch(Dispatchers.IO) {
             _netInfo.value = LanScanner.inspect(getApplication())
@@ -672,8 +672,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * 扫描局域网设备。
-     * @param bypassVpn true = 用户已知开着代理仍要扫：绑定真实 WiFi 网卡直接发包，尝试绕过 VPN 的 TUN；
-     *                  false = 先检测，发现虚拟网卡就不扫，弹 _vpnNotice 引导用户关闭代理
+     * @param bypassVpn true 表示用户已知代理开启仍要扫描：绑定真实 Wi-Fi 网卡直接发送数据包，尝试绕过 VPN 的 TUN；
+     *                  false 表示先行检测，发现虚拟网卡时不扫描，并通过 _vpnNotice 引导用户关闭代理
      */
     fun scanLan(bypassVpn: Boolean = false) {
         val ports = parsePorts(_scanPorts.value).ifEmpty { listOf(5555) }
@@ -681,7 +681,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             val app = getApplication<Application>()
             val info = LanScanner.inspect(app)
             _netInfo.value = info
-            // 开着虚拟网卡且用户没选择“仍然扫描（绕过）”：不扫描假网段，弹窗提醒关闭
+            // 虚拟网卡开启且用户未选择“仍然扫描（绕过）”时：不扫描虚假网段，并显示对话框提醒用户关闭代理
             if (info.vpnActive && !bypassVpn) {
                 _vpnNotice.value = info
                 _found.value = emptyList()
@@ -702,8 +702,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     scanned.isEmpty() ->
                         _toast.value = L10n.get(R.string.sync_scan_not_found, ports.joinToString(","))
                 }
-                AppLogger.i("Scan", "局域网扫描完成：发现 ${scanned.size} 个候选（端口 ${ports.joinToString(",")}）")
-                // 扫到候选后，逐个做 ADB 实际连接验证，标出真正可用的设备
+                AppLogger.i("Scan", "局域网扫描完成：发现 ${scanned.size} 台候选设备（端口 ${ports.joinToString(",")}）")
+                // 扫描到候选设备后，逐个执行 ADB 实际连接验证，并标示真正可用的设备
                 if (scanned.isNotEmpty()) verifyFoundDevices(scanned)
             } finally {
                 _scanningLan.value = false
@@ -712,8 +712,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 并发对每个候选做 ADB 握手验证（纯读 getprop，不改动设备），逐项回填可用性 + 设备信息。
-     * 验证不占用全局 _busy，只更新扫描结果列表；重新扫描或离开时会取消旧任务。
+     * 并发对每个候选设备执行 ADB 握手验证（仅读取 getprop，不修改设备），逐项回填可用性与设备信息。
+     * 验证不占用全局 _busy，仅更新扫描结果列表；重新扫描或离开页面时将取消旧任务。
      */
     private fun verifyFoundDevices(candidates: List<LanScanner.FoundDevice>) {
         verifyJob?.cancel()
@@ -729,15 +729,15 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-                // 每完成一台就立刻回填，界面可逐个看到「✓ 可用」
+                // 每完成一台设备即立即回填，界面可逐个显示“✓ 可用”
                 for (job in jobs) {
                     val (f, result) = job.await()
                     val info = result.getOrNull()
                     val ok = info != null
                     if (ok) {
-                        AppLogger.i("Scan", "ADB 验证可用：$f.ip:$f.port → ${info?.marketName?.ifBlank { info.model } ?: ""}")
+                        AppLogger.i("Scan", "ADB 连接验证通过：$f.ip:$f.port → ${info?.marketName?.ifBlank { info.model } ?: ""}")
                     } else {
-                        AppLogger.d("Scan", "ADB 验证不可用：$f.ip:$f.port（${result.exceptionOrNull()?.javaClass?.simpleName ?: "未知"}）")
+                        AppLogger.d("Scan", "ADB 连接验证未通过：$f.ip:$f.port（${result.exceptionOrNull()?.javaClass?.simpleName ?: "未知"}）")
                     }
                     _found.value = _found.value.map {
                         if (it.ip == f.ip && it.port == f.port) {
@@ -773,14 +773,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _selectedDeviceIds.value = emptySet()
     }
 
-    /** 当前要推送的设备：如果勾了“发送到”就只推这些，否则所有已启用设备 */
+    /** 当前推送目标设备：已勾选“发送到”时仅推送至所选设备，否则推送至所有已启用设备 */
     fun targetDevices(): List<TargetDevice> {
         val enabled = _devices.value.filter { it.enabled }
         val picked = _selectedDeviceIds.value
         return if (picked.isEmpty()) enabled else enabled.filter { it.id in picked }
     }
 
-    /** 更新前台服务通知上的进度文字 */
+    /** 更新前台服务通知中的进度文本 */
     private fun updateProgressNotification(app: Application, p: SyncEngine.Progress) {
         if (p.finished || p.currentApp.isBlank()) return
         val dev = p.currentDevice.ifBlank { L10n.get(R.string.sync_preparing) }
@@ -844,9 +844,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 停止正在进行的同步/拉取。
-     * 不直接 cancel 协程：阻塞中的 ADB socket 无法被协程取消打断，强杀还会丢掉已完成记录。
-     * 改为置停止标记，当前这一项装完后由 SyncEngine 正常退出并返回已完成记录。
+     * 停止正在进行的同步或拉回。
+     * 不直接取消协程：阻塞中的 ADB socket 无法通过协程取消中断，强制终止还会丢失已完成记录。
+     * 改为设置停止标记；当前项目安装完成后，由 SyncEngine 正常退出并返回已完成记录。
      */
     fun stopSync() {
         if (syncJob == null || !_busy.value) return
@@ -856,7 +856,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _toast.value = L10n.get(R.string.apps_stopping_transfer)
     }
 
-    /** 签名冲突处理：卸载对方设备上的同名包，再立即重装本机这份 APK */
+    /** 签名冲突处理：卸载目标设备上的同名应用包，随后立即重新安装本设备的 APK */
     fun resolveConflictAndInstall(f: SyncEngine.FailureNotice) {
         val device = _devices.value.firstOrNull { it.id == f.deviceId } ?: run {
             dismissFailureNotice()
@@ -865,15 +865,15 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             _busy.value = true
-            dismissFailureNotice() // 用户已点确定，取消超时跳过后开始卸载重装
-            AppLogger.i("Conflict", "用户确认「卸载对方并重装」：${f.appLabel} → ${device.name}")
+            dismissFailureNotice() // 用户已点击确认，取消超时跳过任务后开始卸载并重新安装
+            AppLogger.i("Conflict", "用户已确认卸载目标设备应用并重新安装：${f.appLabel} → ${device.name}")
             try {
                 withContext(Dispatchers.IO) {
                     adb.uninstall(device.host, device.port, f.packageName)
                 }
-                AppLogger.i("Conflict", "已卸载对方 ${f.appLabel} → ${device.name}，开始重装")
+                AppLogger.i("Conflict", "已卸载目标设备上的 ${f.appLabel} → ${device.name}，开始重新安装")
                 _toast.value = L10n.get(R.string.sync_peer_app_uninstalled_reinstalling, f.appLabel)
-                // 不能只在当前筛选后的 _apps 里找（用户可能切到了“系统”页签），找不到就单独扫一次第三方应用
+                // 不能仅在当前筛选后的 _apps 中查找（用户可能已切换至“系统”页签）；未找到时，单独扫描一次第三方应用
                 val app = _apps.value.firstOrNull { it.packageName == f.packageName }
                     ?: withContext(Dispatchers.IO) {
                         scanner.scan(AppFilter.THIRD_PARTY).firstOrNull { it.packageName == f.packageName }
@@ -892,16 +892,16 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         true
                     } catch (e: Exception) {
-                        android.util.Log.w("AppSync", "reinstall after uninstall failed: ${e.message}")
+                        android.util.Log.w("AppSync", "卸载后重新安装失败：${e.message}")
                         false
                     } finally {
-                        // 直传时 ex.dir 为 null，不删源文件；拷贝时删临时目录（见 ApkExtractor.cleanup）
+                        // 直传时 ex.dir 为 null，不删除源文件；复制时删除临时目录（见 ApkExtractor.cleanup）
                     }
                 }
                 AppLogger.log(
                     if (ok) AppLogger.Level.I else AppLogger.Level.W,
                     "Conflict",
-                    "重装 ${app.label} → ${device.name}：" + if (ok) "成功" else "失败"
+                    "重新安装 ${app.label} → ${device.name}：" + if (ok) "成功" else "失败"
                 )
                 val msg = if (ok) L10n.get(R.string.sync_reinstall_success_history, app.label) else L10n.get(R.string.sync_reinstall_failed_history, app.label)
                 val rec = SyncRecord(
@@ -939,7 +939,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _qrScanning.value = false
     }
 
-    /** 扫码得到 QR 文本，开始：解析 -> 找 mDNS 配对端口 -> SPAKE2 配对 -> 找连接端口 -> 添加设备 */
+    /** 扫码获取二维码文本后依次执行：解析 -> 查找 mDNS 配对端口 -> SPAKE2 配对 -> 查找连接端口 -> 添加设备 */
     fun onQrScanned(raw: String) {
         _qrScanning.value = false
         val payload = WirelessDebugQr.parse(raw)
@@ -965,11 +965,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
 
-                // 配对成功：找 _adb-tls-connect 端口（随机高位端口），等久一点让它广播出来
+                // 配对成功后查找 _adb-tls-connect 端口（随机高位端口），并延长等待时间以便接收其广播
                 _pairMessage.value = L10n.get(R.string.sync_paired_finding_connect_port)
                 val conn = AdbMdns.findConnect(ctx, 15000)
                 if (conn == null) {
-                    // 以前这里会悄悄退回 5555，Android 11+ 基本必败，还让人以为是别的问题
+                    // 此前此处会静默回退至 5555；在 Android 11 及以上版本中该端口基本无法连接，且容易误导问题排查
                     _pairMessage.value = L10n.get(R.string.sync_paired_no_connect_port)
                     return@launch
                 }
@@ -1003,8 +1003,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * 显示安装失败提醒。
-     * 对「签名冲突 → 卸载对方并重装」这类需要用户点确定的弹窗启动倒计时：
-     * 超时未确认则自动跳过重装（不卸载对方应用、不计入成功），关闭弹窗并提示，避免流程卡住。
+     * 对签名冲突时卸载目标设备应用并重新安装这类需要用户确认的对话框启动倒计时：
+     * 超时未确认时自动跳过重新安装（不卸载目标设备应用、不计入成功），关闭对话框并提示用户，避免流程阻塞。
      */
     private fun showFailureNotice(f: SyncEngine.FailureNotice) {
         reinstallTimeoutJob?.cancel()
@@ -1014,17 +1014,17 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _reinstallCountdown.value = 0
             return
         }
-        AppLogger.i("Conflict", "弹出「卸载对方并重装」确认：${f.appLabel} → ${f.deviceName}，${REINSTALL_CONFIRM_TIMEOUT_SEC} 秒未确认将跳过")
+        AppLogger.i("Conflict", "已显示卸载目标设备应用并重新安装的确认提示：${f.appLabel} → ${f.deviceName}，${REINSTALL_CONFIRM_TIMEOUT_SEC} 秒内未确认将跳过")
         reinstallTimeoutJob = viewModelScope.launch {
             for (sec in REINSTALL_CONFIRM_TIMEOUT_SEC downTo 1) {
                 _reinstallCountdown.value = sec
                 delay(1000)
             }
-            // 超时：仅当弹窗仍是这一条时才自动跳过，避免覆盖到用户后来点开的新提醒
+            // 超时处理：仅当当前对话框仍为该提醒时才自动跳过，避免覆盖用户随后打开的新提醒
             if (_failureNotice.value?.packageName == f.packageName && _failureNotice.value?.deviceId == f.deviceId) {
                 _failureNotice.value = null
                 _reinstallCountdown.value = 0
-                AppLogger.i("Conflict", "超时未确认，跳过重装 ${f.appLabel} → ${f.deviceName}（对方旧包未改动）")
+                AppLogger.i("Conflict", "确认超时，已跳过重新安装 ${f.appLabel} → ${f.deviceName}（目标设备原有应用未作更改）")
                 _toast.value = L10n.get(R.string.sync_reinstall_skipped_timeout, f.appLabel)
             }
         }
@@ -1040,9 +1040,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _pairMessage.value = null
     }
 
-    // ---- 待同步收件箱 ----
+    // ---- 待同步 ----
 
-    /** 自动对比全部已启用设备，汇总「本机更新 / 对方没有」的待同步应用（排除名单除外） */
+    /** 自动对比全部已启用设备，汇总本设备版本较新或目标设备未安装的待同步应用（忽略名单中的应用除外） */
     fun refreshPending() {
         if (_pendingChecking.value) return
         viewModelScope.launch {
@@ -1073,7 +1073,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 AppLogger.i(
                     "Pending",
                     "待同步检查：${items.size} 个应用待同步" +
-                        if (failed > 0) "（$failed 台设备连不上，未计入）" else ""
+                        if (failed > 0) "（$failed 台设备无法连接，未计入）" else ""
                 )
                 if (failed > 0) _toast.value = L10n.get(R.string.pending_with_unreachable, items.size, failed)
             } catch (e: Exception) {
@@ -1084,7 +1084,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 全局忽略：记住该应用，全选/待同步/对比一键勾选都自动跳过（与旧待同步排除名单同一份数据） */
+    /** 全局忽略：记录该应用后，全选、待同步与对比批量勾选均自动跳过（与原待同步排除名单为同一份数据） */
     fun ignoreApp(pkg: String) {
         viewModelScope.launch {
             val next = _ignoredApps.value + pkg
@@ -1119,7 +1119,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearPendingExcluded() = clearIgnoredApps()
 
-    /** 一键只推待同步里更新的（每台设备只推它缺的/旧的） */
+    /** 批量推送待同步应用中需要更新的项目（每台设备仅推送其缺少或版本较旧的应用） */
     fun syncPending() {
         val items = _pending.value.filterNot { it.app.packageName in _ignoredApps.value }
         if (items.isEmpty()) {
@@ -1176,9 +1176,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 端口自动找回：mDNS 发现全部 _adb-tls-connect 服务，逐个连接并用
-     * android_id / 序列号核对是不是同一台设备，是则更新 host/port 并保存。
-     * 没有稳定身份记录的旧设备无法核对，返回 null（走原引导弹窗）。
+     * 端口自动恢复：通过 mDNS 发现全部 _adb-tls-connect 服务，逐个连接并使用
+     * android_id 或序列号核对是否为同一台设备；若是，则更新 host/port 并保存。
+     * 无稳定身份记录的旧设备无法核对，返回 null（显示原有引导对话框）。
      */
     private suspend fun tryRecoverDevice(d: TargetDevice): TargetDevice? {
         if (d.androidId.isBlank() && d.serial.isBlank()) return null
@@ -1209,7 +1209,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 store.saveDevices(_devices.value)
-                AppLogger.i("Connect", "自动找回 ${d.name}：${d.host}:${d.port} → ${svc.host}:${svc.port}")
+                AppLogger.i("Connect", "已自动恢复设备连接地址 ${d.name}：${d.host}:${d.port} → ${svc.host}:${svc.port}")
                 return updated
             }
         }

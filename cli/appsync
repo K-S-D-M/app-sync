@@ -1,9 +1,9 @@
 #!/usr/bin/env sh
-# AppSync 命令行工具（手机本地执行，如 Termux）
-# 通过本机 127.0.0.1 调用 AppSync 后台服务，实现全部操作。
-# 所有调用（含本机回环）都必须带 token：从 App 设置页复制后二选一保存——
+# AppSync 命令行工具（在设备本地执行，例如 Termux）
+# 通过本设备 127.0.0.1 调用 AppSync 后台服务，实现全部操作。
+# 所有调用（包括本设备回环地址）均须携带 token：从应用设置页复制后，选择以下任一方式保存：
 #   export APPSYNC_TOKEN=<token>，或 printf '%s' '<token>' > ~/.appsync_token && chmod 600 ~/.appsync_token
-# 也可用 APPSYNC_TOKEN_FILE 指定 token 文件路径。token 只存本机，不要写进仓库/脚本。
+# 也可用 APPSYNC_TOKEN_FILE 指定 token 文件路径。token 仅保存在本设备，不得写入仓库或脚本。
 #
 # 安装：cp appsync "$PREFIX/bin/" && chmod +x "$PREFIX/bin/appsync"
 # 用法：appsync <命令> [参数]；appsync help 查看全部命令
@@ -18,13 +18,13 @@ if [ -z "$TOKEN" ] && [ -f "$TOKEN_FILE" ]; then TOKEN=$(cat "$TOKEN_FILE"); fi
 BASE="http://$HOST:$PORT"
 
 # ---------- 基础 HTTP 工具 ----------
-# 构造鉴权头：回环也不免 token
+# 构造鉴权头：回环地址亦不免除 token 校验
 auth_header() {
     printf 'Authorization: Bearer %s' "$TOKEN"
 }
 require_token() {
     if [ -z "$TOKEN" ]; then
-        echo '错误：未设置 token。请在 App 设置页「Agent 外部接口」复制 token 后执行：' >&2
+        echo '错误：未设置 token。请在应用设置页“Agent 外部接口”复制 token 后执行：' >&2
         echo "  printf '%s' '<token>' > ~/.appsync_token && chmod 600 ~/.appsync_token" >&2
         echo '或 export APPSYNC_TOKEN=<token>' >&2
         return 1
@@ -36,8 +36,8 @@ require_token() {
 check_alive() {
     require_token || return 1
     if ! curl -s -o /dev/null --connect-timeout 2 -H "$(auth_header)" "$BASE/health" 2>/dev/null; then
-        echo '错误：连不上 AppSync 服务（'"$BASE"'）' >&2
-        echo '请确认：1) App 设置页已开启「Agent 外部接口」 2) 端口一致（默认 1145，可用 APPSYNC_PORT 指定）' >&2
+        echo '错误：无法连接 AppSync 服务（'"$BASE"'）' >&2
+        echo '请确认：1) 应用设置页已开启“Agent 外部接口” 2) 端口一致（默认 1145，可用 APPSYNC_PORT 指定）' >&2
         return 1
     fi
     return 0
@@ -70,8 +70,8 @@ del() {
     echo
 }
 
-# URL 编码（用于 query）：简单处理空格与常见符号
-# JSON 字符串转义（设备名带引号/反斜杠/控制字符时不破坏请求体）
+# URL 编码（用于 query）：处理空格与常见符号
+# JSON 字符串转义（设备名称包含引号、反斜杠或控制字符时，不破坏请求体）
 json_escape() {
     printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\r\t' '   '
 }
@@ -79,26 +79,26 @@ urlenc() {
     printf '%s' "$1" | sed 's/ /%20/g; s/&/%26/g; s/?/%3F/g; s/#/%23/g'
 }
 
-# 读取 stdin 或参数作为 JSON 文件：json_arg <arg>
+# 从 stdin 或参数读取 JSON 文本：json_arg <arg>
 json_arg() {
     if [ "$1" = "-" ]; then cat; else printf '%s' "$1"; fi
 }
 
 usage() {
     cat <<'EOF'
-AppSync CLI — 手机本地命令行工具（覆盖 App 全部操作）
+AppSync CLI — 设备本地命令行工具（覆盖应用全部操作）
 
 用法：appsync <命令> [参数]
-环境变量：APPSYNC_HOST（默认 127.0.0.1）、APPSYNC_PORT（默认 1145）、APPSYNC_TOKEN 或 ~/.appsync_token 文件（必需，回环也不免）
+环境变量：APPSYNC_HOST（默认 127.0.0.1）、APPSYNC_PORT（默认 1145）、APPSYNC_TOKEN 或 ~/.appsync_token 文件（必需，回环地址亦不免除 token 校验）
 
 【状态与帮助】
-  status                          查看服务状态、设备数、应用数、本机 IP
+  status                          查看服务状态、设备数量、应用数量与本设备 IP
   health                          健康检查
   help                            显示本帮助
 
 【扫描与连接】
-  scan [端口串]                    扫描局域网并逐个验证 ADB 可用性（默认 5555，如 5555,5000-5010）
-  connect <IP> [端口]              测试与目标设备 ADB 连接（默认 5555）
+  scan [端口串]                    扫描局域网并逐个验证 ADB 连接可用性（默认端口 5555，例如 5555,5000-5010）
+  connect <IP> [端口]              测试与目标设备的 ADB 连接（默认端口 5555）
 
 【设备管理】
   devices                         列出已添加设备
@@ -109,10 +109,10 @@ AppSync CLI — 手机本地命令行工具（覆盖 App 全部操作）
   devices delete <ID>             删除设备
 
 【应用与同步】
-  apps [third_party|system|all]   列出本机应用（默认 third_party）
-  pending                         待同步收件箱（对比已启用设备，只列需更新的）
-  sync [k=v ...]                  同步/发送应用（packages=a,b / deviceIds=x,y / filter=...；全量须 confirmAll=true 或 --yes；--dry-run 只预演不发送）
-  command <action>                语义命令：sync_apps / scan / stop
+  apps [third_party|system|all]   列出本设备应用（默认 third_party）
+  pending                         待同步（对比已启用设备，仅列出需要更新的应用）
+  sync [k=v ...]                  同步并推送应用（packages=a,b / deviceIds=x,y / filter=...；全量同步须使用 confirmAll=true 或 --yes；--dry-run 仅预演，不实际推送）
+  command <action>                语义化命令：sync_apps / scan / stop
   stop                            请求停止当前同步
 
 【日志与历史】
@@ -122,10 +122,10 @@ AppSync CLI — 手机本地命令行工具（覆盖 App 全部操作）
   history clear                   清空历史
 
 【设置与服务】
-  settings                        查看当前设置（主题、端口、服务开关、本机 IP；不返回 token）
+  settings                        查看当前设置（主题、端口、服务开关、本设备 IP；不返回 token）
   settings set <k=v> [...]        修改设置：theme=SYSTEM|LIGHT|DARK / language=SYSTEM|ZH_CN|ZH_TW|EN / ignore=<包名> / unignore=<包名> / port=1145 /
                                   agentEnabled=true|false / rotateToken=true
-  service restart                 重启后台服务（改端口/token 后生效）
+  service restart                 重启后台服务（修改端口或 token 后生效）
   service stop                    停止后台服务
 
 【示例】
@@ -217,11 +217,11 @@ case "$CMD" in
             esac
         done
         if [ "$DRY_RUN" = 1 ]; then
-            echo "dry-run：将调用 POST /sync（未实际发送）。全量同步请去掉 --dry-run 并加 --yes 确认；先看待同步项可用 appsync pending"
+            echo "预演：将调用 POST /sync（未实际推送）。全量同步请移除 --dry-run 并添加 --yes 确认；可先使用 appsync pending 查看待同步项"
             exit 0
         fi
         if [ "$HAS_PACKAGES" = 0 ] && [ "$CONFIRM_ALL" = 0 ]; then
-            echo '错误：全量同步全部第三方应用需要显式确认：appsync sync --yes（或 confirmAll=true）；只推指定应用用 packages=a,b' >&2
+            echo '错误：全量同步全部第三方应用需要显式确认：appsync sync --yes（或 confirmAll=true）；仅推送指定应用时使用 packages=a,b' >&2
             exit 2
         fi
         for kv in "$@"; do
@@ -257,7 +257,7 @@ case "$CMD" in
         command)
         ACTION="${1:?用法：appsync command <sync_apps|scan|stop> [confirmAll=true]}"
         if [ "$ACTION" = sync_apps ] && [ "${2:-}" != "confirmAll=true" ] && [ "${2:-}" != "--yes" ]; then
-            echo '错误：command sync_apps 是全量同步，需要显式确认：appsync command sync_apps confirmAll=true' >&2
+            echo '错误：command sync_apps 为全量同步操作，需要显式确认：appsync command sync_apps confirmAll=true' >&2
             exit 2
         fi
         if [ "${2:-}" = "confirmAll=true" ] || [ "${2:-}" = "--yes" ]; then

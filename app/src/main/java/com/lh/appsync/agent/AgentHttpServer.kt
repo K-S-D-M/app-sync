@@ -34,9 +34,9 @@ import org.json.JSONObject
 
 /**
  * 轻量 HTTP 服务器（纯 JDK ServerSocket，无第三方依赖），供外部 Agent 通过局域网调用 app-sync 能力。
- * - Bearer token 鉴权（设置页可查看/重置；回环地址也不免 token，不接受 URL 参数 token）
+ * - Bearer token 鉴权（设置页可查看/重置；回环地址亦不免除 token 校验，不接受 URL 参数 token）
  * - 同步任务与 UI 共用 SyncCoordinator 全局锁，避免并发推送互相干扰
- * - 所有处理都在 IO 协程，短连接逐个响应
+ * - 所有处理均在 IO 协程中执行，短连接逐个响应
  */
 class AgentHttpServer(
     private val app: android.app.Application,
@@ -58,7 +58,7 @@ class AgentHttpServer(
         scope.launch {
             try {
                 val ss = ServerSocket()
-                // 复用地址，避免重启时 TIME_WAIT 导致绑定失败
+                // 启用地址复用，避免重启时因 TIME_WAIT 导致绑定失败
                 ss.reuseAddress = true
                 ss.bind(java.net.InetSocketAddress(InetAddress.getByName("0.0.0.0"), port))
                 server = ss
@@ -68,7 +68,7 @@ class AgentHttpServer(
                         val client = ss.accept()
                         scope.launch { handleClient(client) }
                     } catch (e: SocketException) {
-                        if (running.get()) AppLogger.w("AgentApi", "accept 异常：${e.message}")
+                        if (running.get()) AppLogger.w("AgentApi", "接受连接异常：${e.message}")
                         break
                     }
                 }
@@ -100,7 +100,7 @@ class AgentHttpServer(
                 writeResponse(sock, e.code, JSONObject().put("ok", false).put("error", e.message ?: "bad request"))
                 return
             }
-            // 鉴权：所有来源（含本机回环）都必须带 Authorization: Bearer <token>，
+            // 鉴权：所有来源（包括本设备回环地址）均须携带 Authorization: Bearer <token>，
             // 不再接受 ?token=（会进日志/历史）。失败按 IP 限速。
             if (authLimiter.isLimited(remoteIp)) {
                 AppLogger.w("AgentApi", "鉴权失败限速：$remoteIp ${req.method} ${req.path}")
@@ -167,7 +167,7 @@ class AgentHttpServer(
                             list.add(TargetDevice(java.util.UUID.randomUUID().toString(), name, host, port))
                             store.saveDevices(list)
                         }
-                        AppLogger.i("AgentApi", "添加设备 $name $host:$port（${if (exists) "已存在" else "新增"}）")
+                        AppLogger.i("AgentApi", "已添加设备 $name $host:$port（${if (exists) "已存在" else "新增"}）")
                         200 to JSONObject().put("ok", true).put("added", !exists).put("devices", deviceArray(list))
                     }
                 }
@@ -219,7 +219,7 @@ class AgentHttpServer(
                                 .put("isGateway", f.isGateway)
                         )
                     }
-                    AppLogger.i("AgentApi", "扫描完成：候选 ${found.size} 个，ADB 可用 $okCount 个")
+                    AppLogger.i("AgentApi", "扫描完成：候选设备 ${found.size} 台，ADB 连接可用 $okCount 台")
                     200 to JSONObject().put("ok", true).put("devices", results)
                 }
 
@@ -248,7 +248,7 @@ class AgentHttpServer(
                     }
                 }
 
-                // 待同步收件箱：对比全部已启用设备，汇总本机更新/对方没有的应用（排除名单除外）
+                // 待同步：对比全部已启用设备，汇总本设备版本较新或目标设备未安装的应用（忽略名单中的应用除外）
                 p == "/pending" && method == "GET" -> {
                     val devices = store.loadDevices().filter { it.enabled }
                     val local = scanner.scan(AppFilter.THIRD_PARTY)
@@ -284,10 +284,10 @@ class AgentHttpServer(
                         .put("unreachableDevices", remotes.count { it.second == null })
                 }
 
-                // 核心：同步/发送应用。支持 packages（包名数组，省略=全部第三方应用）与 deviceIds（设备ID数组，省略=全部已启用设备）
+                // 核心功能：同步并推送应用。支持 packages（包名数组，省略时为全部第三方应用）与 deviceIds（设备 ID 数组，省略时为全部已启用设备）
                 p == "/sync" && method == "POST" -> doSync(body)
 
-                // 语义化命令入口，方便 Agent 用自然语言意图对接：{"action":"sync_apps"}
+                // 语义化命令入口，便于 Agent 按自然语言意图调用：{"action":"sync_apps"}
                 p == "/command" && method == "POST" -> {
                     when (body.optString("action", "").lowercase()) {
                         "sync_apps", "send_apps", "同步应用", "同步手机的应用" -> doSync(body)
@@ -344,7 +344,7 @@ class AgentHttpServer(
                     )
                 }
 
-                // ---- 设置与配置管理（CLI 覆盖所有操作）----
+                // ---- 设置与配置管理（CLI 覆盖全部操作）----
                 p == "/settings" && method == "GET" -> 200 to JSONObject()
                     .put("ok", true)
                     .put("theme", store.loadThemeMode().name)
@@ -379,7 +379,7 @@ class AgentHttpServer(
                             changes.add("language=$language")
                         }
                     }
-                    // 全局忽略名单：ignoredApps 数组整体替换，或 ignore/unignore 单个包名
+                    // 全局忽略名单：ignoredApps 数组用于整体替换，ignore/unignore 用于处理单个包名
                     if (err == null && body.has("ignoredApps")) {
                         val arr = body.optJSONArray("ignoredApps")
                         if (arr == null) {
@@ -461,12 +461,12 @@ class AgentHttpServer(
                         404 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_device_not_found, id))
                     } else {
                         store.saveDevices(list)
-                        AppLogger.i("AgentApi", "删除设备 $id")
+                        AppLogger.i("AgentApi", "已删除设备 $id")
                         200 to JSONObject().put("ok", true).put("devices", deviceArray(list))
                     }
                 }
 
-                // 更新设备：PUT /devices 或 POST /devices {"action":"update", ...}（按 id 改 name/host/port/enabled）
+                // 更新设备：PUT /devices 或 POST /devices {"action":"update", ...}（按 id 修改 name/host/port/enabled）
                 (p == "/devices" && method == "PUT") ||
                     (p == "/devices" && method == "POST" && body.optString("action", "").lowercase() == "update") -> {
                     val id = body.optString("id", "")
@@ -484,7 +484,7 @@ class AgentHttpServer(
                         )
                         list[idx] = updated
                         store.saveDevices(list)
-                        AppLogger.i("AgentApi", "更新设备 ${updated.name} ${updated.host}:${updated.port} enabled=${updated.enabled}")
+                        AppLogger.i("AgentApi", "已更新设备 ${updated.name} ${updated.host}:${updated.port} enabled=${updated.enabled}")
                         200 to JSONObject().put("ok", true).put(
                             "device",
                             JSONObject()
@@ -494,7 +494,7 @@ class AgentHttpServer(
                     }
                 }
 
-                // 清空日志 / 历史
+                // 清空日志与历史记录
                 p == "/logs" && method == "DELETE" -> {
                     AppLogger.clear()
                     200 to JSONObject().put("ok", true).put("message", L10n.get(R.string.agent_logs_cleared))
@@ -505,7 +505,7 @@ class AgentHttpServer(
                     200 to JSONObject().put("ok", true).put("message", L10n.get(R.string.agent_history_cleared))
                 }
 
-                // 服务自身控制（CLI）：{"action":"stop"|"restart"}
+                // 服务自身控制接口（CLI）：{"action":"stop"|"restart"}
                 p == "/service" && method == "POST" -> when (body.optString("action", "").lowercase()) {
                     "stop" -> {
                         AgentApiConfig.setEnabled(app, false)
@@ -534,7 +534,7 @@ class AgentHttpServer(
     }
 
     private suspend fun doSync(body: JSONObject): Pair<Int, JSONObject> {
-        // 全量同步必须显式确认：不传 packages 且未 confirmAll=true 直接拒绝，防误触发推全部应用
+        // 全量同步须显式确认：未传入 packages 且 confirmAll 不为 true 时直接拒绝，以防误触发全部应用的推送
         val pkgsPre = body.optJSONArray("packages")
         if ((pkgsPre == null || pkgsPre.length() == 0) && !body.optBoolean("confirmAll", false)) {
             return 400 to JSONObject().put("ok", false)
@@ -559,7 +559,7 @@ class AgentHttpServer(
             val targets = if (pkgs.isNullOrEmpty()) allApps.filter { it.packageName !in ignored } else allApps.filter { it.packageName in pkgs }
             if (targets.isEmpty()) return 400 to JSONObject().put("ok", false).put("error", L10n.get(R.string.agent_no_apps_to_push))
 
-            AppLogger.i("AgentApi", "外部触发同步：${targets.size} 个应用 → ${devices.size} 台设备")
+            AppLogger.i("AgentApi", "经外部接口触发同步：${targets.size} 个应用 → ${devices.size} 台设备")
             SyncService.start(app, L10n.get(R.string.agent_sync_triggered, targets.size))
             val records = engine.sync(targets, devices, onProgress = { p: SyncEngine.Progress ->
                 SyncService.update(app, L10n.get(R.string.sync_progress_notification, p.currentApp, p.currentDevice, p.appIndex + 1, p.appTotal, p.bytes?.let { " · ${it.describe()}" } ?: ""))
@@ -578,7 +578,7 @@ class AgentHttpServer(
                     )
                 }
             }
-            AppLogger.i("AgentApi", "外部同步结束：成功 $ok / ${records.size}")
+            AppLogger.i("AgentApi", "外部接口同步已结束：成功 $ok / ${records.size}")
             return 200 to JSONObject()
                 .put("ok", true)
                 .put("success", ok)

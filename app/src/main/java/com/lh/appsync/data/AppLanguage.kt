@@ -21,11 +21,11 @@ enum class AppLanguage(val tag: String) {
 }
 
 /**
- * 语言偏好的同步读取与 Context 包裹。
+ * 语言偏好的同步读取与 Context 包装。
  *
- * 持久化主存是 DataStore（见 DeviceStore.loadLanguage/saveLanguage），但
- * attachBaseContext 阶段不能等异步读取，所以 saveLanguage 时同步镜像一份到
- * SharedPreferences，这里只读镜像，保证冷启动第一帧就是所选语言。
+ * 持久化的主要存储为 DataStore（见 DeviceStore.loadLanguage/saveLanguage），但
+ * attachBaseContext 阶段无法等待异步读取，因此 saveLanguage 时将一份副本同步镜像至
+ * SharedPreferences；此处仅读取镜像，以确保冷启动首帧即使用所选语言。
  */
 object LocaleHelper {
     private const val PREFS = "language_mirror"
@@ -41,7 +41,7 @@ object LocaleHelper {
             .edit().putString(KEY, language.name).apply()
     }
 
-    /** 按所选语言包裹 Context；跟随系统时原样返回。 */
+    /** 按所选语言包装 Context；跟随系统时原样返回。 */
     fun wrap(base: Context): Context {
         val locale = current(base).locale() ?: return base
         Locale.setDefault(locale)

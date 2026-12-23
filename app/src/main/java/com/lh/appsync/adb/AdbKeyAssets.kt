@@ -12,17 +12,17 @@ import java.util.Base64
 /**
  * ADB 密钥对管理（密钥在设备本地生成，不再打包进 APK）。
  *
- * 背景：旧版本把固定的 adbkey.pem 私钥放在 assets 里并随仓库公开，
- * 任何拿到仓库的人都能用这把私钥登录已经授权过的目标手机，等同于公开后门。
+ * 背景：旧版本将固定的 adbkey.pem 私钥存放在 assets 中并随仓库公开，
+ * 任何获得仓库内容的人均可使用该私钥登录已授权的目标设备，等同于公开后门。
  * 从本版本起：
- *   - 首次启动时用 RSA 2048 现场生成密钥对；
- *   - 用新私钥现场签一张自签 X.509 证书（AdbCert）给无线调试配对当 TLS 客户端证书；
+ *   - 首次启动时使用 RSA 2048 即时生成密钥对；
+ *   - 使用新私钥即时签发自签 X.509 证书（AdbCert），作为无线调试配对的 TLS 客户端证书；
  *   - 三个文件只保存在应用私有目录 filesDir/adbkey/ 下；
- *   - 升级自旧版本时，检测到没有 .generated_v2 标记，会删掉旧的打包密钥并重新生成
- *     （旧密钥已泄露，必须作废；目标手机需要重新扫码配对或重新点一次“允许调试”）。
+ *   - 自旧版本升级时，若检测到缺少 .generated_v2 标记，将删除旧的打包密钥并重新生成
+ *     （旧密钥已泄露，必须作废；目标设备须重新扫码配对，或再次点击“允许调试”）。
  *
  * 文件说明：
- *   adbkey.pem  PKCS8 私钥（dadb 读它做 ADB AUTH 和 TLS 客户端认证）
+ *   adbkey.pem  PKCS8 私钥（dadb 读取该文件以执行 ADB AUTH 与 TLS 客户端认证）
  *   adbkey.pub  ADB 公钥行（base64(RSAPublicKey 结构) + " 注释"）
  *   adbcert.pem 自签 X509 证书（PKCS8 私钥对应的公钥）
  */
@@ -41,8 +41,8 @@ object AdbKeyAssets {
     private fun dirOf(ctx: Context): File = File(ctx.filesDir, DIR).apply { mkdirs() }
 
     /**
-     * 保证三个密钥文件都存在且配套；返回目录。
-     * 首次运行（或从旧版升级）时生成新密钥 + 证书，并写标记文件。
+     * 确保三个密钥文件均存在且相互配套；返回目录。
+     * 首次运行（或自旧版本升级）时生成新密钥与证书，并写入标记文件。
      */
     @Synchronized
     private fun ensureFiles(ctx: Context): File {
@@ -53,21 +53,21 @@ object AdbKeyAssets {
         val pub = File(dir, "adbkey.pub")
 
         if (!marker.exists() || !pem.exists() || !pub.exists() || !cert.exists()) {
-            // 删掉旧版本从 assets 拷出来的固定密钥（已公开，必须作废）
+            // 删除旧版本从 assets 复制的固定密钥（已公开，必须作废）
             listOf(pem, cert, pub, marker).forEach { runCatching { it.delete() } }
 
-            // 1) 用 dadb 自带的生成器产出 PKCS8 私钥 PEM + ADB 格式公钥
+            // 1) 使用 dadb 内置生成器生成 PKCS8 私钥 PEM 与 ADB 格式公钥
             AdbKeyPair.generate(pem, pub)
 
-            // 2) 把 dadb 默认写的 " unknown@unknown" 注释换成应用名（仅影响显示，不影响密钥内容）
+            // 2) 将 dadb 默认写入的 " unknown@unknown" 注释替换为应用名称（仅影响显示，不影响密钥内容）
             val pubText = pub.readText()
             pub.writeText(pubText.replace(" unknown@unknown", " AppSync"))
 
-            // 3) 用新私钥现场签一张自签证书
+            // 3) 使用新私钥即时签发自签证书
             val privateKey = parsePrivateKey(pem.readText())
             cert.writeText(AdbCert.generatePem(privateKey))
 
-            // 4) 自检：证书能被系统解析，且确实是这把私钥对应的公钥，避免半成品留在磁盘
+            // 4) 自检：证书可被系统解析，且公钥确与该私钥对应，避免不完整文件残留在磁盘
             val x = cert.inputStream().use {
                 CertificateFactory.getInstance("X.509").generateCertificate(it) as java.security.cert.X509Certificate
             }
@@ -106,7 +106,7 @@ object AdbKeyAssets {
         return m
     }
 
-    /** 给 dadb 用的密钥对（私钥 + Android 格式公钥），所有连接都必须用它，否则设备会不断回 AUTH 重试 */
+    /** 供 dadb 使用的密钥对（私钥与 Android 格式公钥）；所有连接均须使用该密钥对，否则设备将持续返回 AUTH 并重试 */
     fun keyPair(ctx: Context): AdbKeyPair {
         cachedPair?.let { return it }
         val dir = ensureFiles(ctx)

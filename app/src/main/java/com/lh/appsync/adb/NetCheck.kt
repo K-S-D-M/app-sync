@@ -4,10 +4,10 @@ package com.lh.appsync.adb
 object NetCheck {
 
     /**
-     * 判断是否为代理 TUN 常用的 fake-ip 假地址段。
-     * Clash / FlClash / mihomo 等代理开启 TUN（虚拟网卡）模式时，默认把 198.18.0.0/15
-     * 这个保留段当作 fake-ip 池，所有域名都会被解析成 198.18.x.x；
-     * 局域网里的真实手机不会使用这个网段，扫到的 198.18.x.x 都不是真实设备。
+     * 判断是否为代理 TUN 常用的 fake-ip 虚假地址段。
+     * Clash、FlClash、mihomo 等代理开启 TUN（虚拟网卡）模式时，默认将 198.18.0.0/15
+     * 该保留段用作 fake-ip 地址池，所有域名均会被解析为 198.18.x.x；
+     * 局域网中的真实设备不会使用该网段，扫描得到的 198.18.x.x 均非真实设备。
      */
     fun isFakeIp(ip: String?): Boolean {
         val parts = ip?.trim()?.split('.') ?: return false

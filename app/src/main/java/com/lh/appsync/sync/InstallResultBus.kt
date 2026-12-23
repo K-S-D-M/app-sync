@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** 系统安装器会话结果（由 InstallResultReceiver 写入，界面/ViewModel 读取） */
+/** 系统安装程序会话结果（由 InstallResultReceiver 写入，界面与 ViewModel 读取） */
 object InstallResultBus {
 
     data class Event(val packageName: String, val status: Int, val message: String)

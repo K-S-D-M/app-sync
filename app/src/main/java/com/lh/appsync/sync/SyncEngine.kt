@@ -24,8 +24,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
- * 同步编排层：预检 -> 取 APK（免拷贝直传优先）-> 多设备并发安装（2 路）-> 记历史。
- * 与 UI / Agent 共用 SyncCoordinator 全局锁；停止会关闭当前 ADB 连接中断传输，
+ * 同步编排层：预检 -> 获取 APK（优先免复制直传）-> 多设备并发安装（2 路）-> 记录历史。
+ * 与 UI、Agent 共用 SyncCoordinator 全局锁；停止操作将关闭当前 ADB 连接以中断传输，
  * 已完成记录正常返回。
  */
 class SyncEngine(
@@ -42,12 +42,12 @@ class SyncEngine(
         val currentDevice: String = "",
         val statuses: Map<String, Map<String, DeviceInstallStatus>> = emptyMap(),
         val finished: Boolean = false,
-        /** 当前传输的字节进度（并发时显示最近更新的一路） */
+        /** 当前传输的字节进度（并发时显示最近更新的一路传输进度） */
         val bytes: ByteProgress? = null,
         val transferLabel: String = ""
     )
 
-    /** 一条需要弹窗/通知的安装失败记录 */
+    /** 一条需要通过对话框或通知提示的安装失败记录 */
     data class FailureNotice(
         val appLabel: String,
         val packageName: String,
@@ -59,14 +59,14 @@ class SyncEngine(
 
     fun needsNotice(kind: InstallFailures.Kind): Boolean = kind != InstallFailures.Kind.CONNECTION && kind != InstallFailures.Kind.OTHER
 
-    // 停止标记与全局锁统一走 SyncCoordinator，UI / Agent 任一入口停止都生效
+    // 停止标记与全局锁统一由 SyncCoordinator 管理，UI 或 Agent 任一入口发起停止均可生效
     fun requestStop() = SyncCoordinator.requestStop()
     fun clearStop() = SyncCoordinator.clearStop()
     fun isStopRequested(): Boolean = SyncCoordinator.isStopRequested()
     private val stopRequested: Boolean get() = SyncCoordinator.isStopRequested()
 
     /**
-     * @param deviceApps 可选：每台设备只推指定包名集合（待同步收件箱用）；null = 全部推全部
+     * @param deviceApps 可选：每台设备仅推送指定包名集合中的应用（供待同步功能使用）；为 null 时，向全部设备推送全部应用
      */
     suspend fun sync(
         apps: List<AppEntry>,
@@ -90,7 +90,7 @@ class SyncEngine(
         onProgress: (Progress) -> Unit,
         onFailure: (FailureNotice) -> Unit
     ): List<SyncRecord> {
-        AppLogger.i("Sync", "开始同步：${apps.size} 个应用 → ${devices.size} 台设备")
+        AppLogger.i("Sync", "同步已开始：${apps.size} 个应用 → ${devices.size} 台设备")
         val records = java.util.Collections.synchronizedList(mutableListOf<SyncRecord>())
         val statuses = mutableMapOf<String, MutableMap<String, DeviceInstallStatus>>()
         apps.forEach { app ->
@@ -102,7 +102,7 @@ class SyncEngine(
             synchronized(lock) { statuses[pkg]?.set(st.deviceId, st) }
         }
 
-        // 预检：并行拉每台设备的版本表/ABI/空间/签名；失败不阻断（remote=null 直接推）
+        // 预检：并行获取每台设备的版本表、ABI、剩余空间与签名；失败时不阻断（remote 为 null 时直接推送）
         val pkgNames = apps.map { it.packageName }
         val remotes: Map<String, Preflight.RemoteInfo?> = coroutineScope {
             devices.map { d -> async { d.id to adb.preflight(d.host, d.port, pkgNames) } }.awaitAll().toMap()
@@ -132,7 +132,7 @@ class SyncEngine(
             if (targets.isEmpty()) return@forEachIndexed
             onProgress(Progress(ai, apps.size, 0, devices.size, app.label, "", snapshot()))
 
-            // 预检判定：同版/更高、ABI 不符、空间不足的设备直接跳过并标注
+            // 预检判定：版本相同或更高、ABI 不符或空间不足的设备直接跳过并标注原因
             val toInstall = mutableListOf<TargetDevice>()
             for (device in targets) {
                 val splitNames = app.apkPaths.map { it.substringAfterLast('/') }
@@ -167,7 +167,7 @@ class SyncEngine(
                 return@forEachIndexed
             }
 
-            // 多设备并发 2 路安装
+            // 以 2 路并发向多台设备安装
             try {
                 coroutineScope {
                     val sem = Semaphore(2)
@@ -220,9 +220,9 @@ class SyncEngine(
                                 )
                                 records.add(record(app, device, ok, msg))
                                 if (ok) {
-                                    AppLogger.i("Install", "${app.label} → ${device.name}: 成功")
+                                    AppLogger.i("Install", "${app.label} → ${device.name}：安装成功")
                                 } else {
-                                    AppLogger.w("Install", "${app.label} → ${device.name}: $msg")
+                                    AppLogger.w("Install", "${app.label} → ${device.name}：$msg")
                                 }
                                 onProgress(Progress(ai, apps.size, 0, devices.size, app.label, device.name, snapshot()))
                             }
@@ -234,12 +234,12 @@ class SyncEngine(
             }
         }
         val okCount = records.count { it.success }
-        AppLogger.i("Sync", "同步结束：成功 $okCount / ${records.size}" + if (stopRequested) "（已请求停止）" else "")
+        AppLogger.i("Sync", "同步已结束：成功 $okCount / ${records.size}" + if (stopRequested) "（已请求停止）" else "")
         onProgress(Progress(apps.size, apps.size, devices.size, devices.size, "", "", snapshot(), finished = true))
         return records.toList()
     }
 
-    /** 连接类错误重试一次；停止后不重试 */
+    /** 连接类错误重试一次；停止后不再重试 */
     private suspend fun installWithRetry(
         device: TargetDevice,
         files: List<java.io.File>,

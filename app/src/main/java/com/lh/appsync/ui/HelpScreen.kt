@@ -18,7 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lh.appsync.R
 
-/** 全部功能的使用引导（设置页与顶栏帮助入口打开） */
+/** 全部功能的使用引导（可从设置页与顶栏帮助入口打开） */
 @Composable
 fun HelpScreen(onBack: () -> Unit) {
     BackHandler(enabled = true) { onBack() }

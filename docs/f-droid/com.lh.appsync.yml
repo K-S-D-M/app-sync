@@ -22,15 +22,15 @@ Builds:
     output: build/outputs/apk/release/app-release.apk
 
 # 说明（提交 fdroiddata 时保留或按审核意见调整）：
-# - 传 -Pfdroid（gradleprops）禁用应用内自更新下载（BuildConfig.SELF_UPDATE=false），
-#   GitHub 版不传该属性、保留自更新。
-# - 依赖全为 FOSS：AndroidX/Compose/CameraX/DataStore、dadb、Conscrypt、ZXing，
-#   均为 Apache-2.0；无专有库、无跟踪、无广告。
-# - 应用通过局域网 ADB 向用户自己的其它设备推送应用，需要用户在目标设备
-#   开启 ADB/无线调试；Agent HTTP 接口默认关闭，开启后需 Bearer token。
-# AntiFeatures: 无（无广告/跟踪/专有依赖/非自由网络服务）。
-#   如审核认为「检查更新访问 GitHub」需标注，可加 NonFreeNet 并注明
-#   fdroid 版仅提示、不下载更新。
+# - 传入 -Pfdroid（gradleprops）可禁用应用内更新下载（BuildConfig.SELF_UPDATE=false），
+#   GitHub 版本不传入该属性，保留应用内更新功能。
+# - 全部依赖均为自由开源软件（FOSS），包括 AndroidX、Compose、CameraX、DataStore、
+#   dadb、Conscrypt 与 ZXing，均为 Apache-2.0 许可；不含专有库、跟踪组件或广告。
+# - 应用通过局域网 ADB 向用户自己的其他设备推送应用，需要用户在目标设备上
+#   启用 ADB 或无线调试；Agent HTTP 接口默认关闭，启用后调用须携带 Bearer Token。
+# AntiFeatures：无（不含广告、跟踪、专有依赖或非自由网络服务）。
+#   如审核方认为「检查更新时访问 GitHub」需要标注，可添加 NonFreeNet，并注明
+#   F-Droid 版本仅提示更新、不下载更新。
 
 AutoUpdateMode: Version v%v
 UpdateCheckMode: Tags

@@ -1,6 +1,6 @@
 package com.lh.appsync.data
 
-/** 记录已确认的签名冲突（包名|设备ID），用于弹窗给「卸载对方后重装」按钮 */
+/** 记录已确认的签名冲突（包名与设备 ID），用于显示卸载目标设备应用后重新安装的确认对话框 */
 object ConflictRegistry {
     private val set = mutableSetOf<String>()
     private fun key(packageName: String, deviceId: String) = packageName + "|" + deviceId

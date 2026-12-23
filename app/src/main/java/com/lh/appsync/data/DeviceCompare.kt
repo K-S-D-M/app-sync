@@ -1,20 +1,20 @@
 package com.lh.appsync.data
 
 /**
- * 对比本机与对方设备的应用版本。
+ * 对比本设备与目标设备的应用版本。
  *
- * 对方版本数据来自一条命令：
+ * 目标设备版本数据通过一条命令获取：
  *   adb shell cmd package list packages -3 --show-versioncode
  *   输出形如：package:com.example versionCode:123
  */
 object DeviceCompare {
 
     enum class DiffKind {
-        LOCAL_NEWER, // 本机更新 -> 可推送
-        REMOTE_NEWER, // 对方更新 -> 只显示，不反向拉
+        LOCAL_NEWER, // 本设备版本较新 -> 可推送
+        REMOTE_NEWER, // 目标设备版本较新 -> 仅显示，不执行拉回
         SAME, // 版本相同
-        ONLY_LOCAL, // 仅本机有
-        ONLY_REMOTE // 仅对方有
+        ONLY_LOCAL, // 仅本设备已安装
+        ONLY_REMOTE // 仅目标设备已安装
     }
 
     data class CompareItem(
@@ -37,7 +37,7 @@ object DeviceCompare {
         return map
     }
 
-    /** 对比本机 apps（已过滤）与对方包名->版本映射 */
+    /** 对比本设备应用列表（已过滤）与目标设备的包名至版本映射 */
     fun compare(local: List<AppEntry>, remote: Map<String, Long>): List<CompareItem> {
         val localMap = local.associateBy { it.packageName }
         val out = mutableListOf<CompareItem>()

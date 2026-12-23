@@ -124,7 +124,7 @@ fun AppsTab(vm: SyncViewModel) {
     val enabledDevices = remember(devices) { devices.filter { it.enabled } }
     val selectedDeviceIds by vm.selectedDeviceIds.collectAsState()
 
-    // 列表上滑时收起顶部控件腾出可视区，下滑或回顶部展开
+    // 列表向上滑动时收起顶部控件，以扩大可视区域；向下滑动或返回顶部时展开
     val listState = rememberLazyListState()
     var headerExpanded by rememberSaveable { mutableStateOf(true) }
     val atTop by remember {
@@ -190,7 +190,7 @@ fun AppsTab(vm: SyncViewModel) {
                         ) { Text(label) }
                     }
                 }
-                // 发送到哪些设备（不选 = 所有已启用设备）
+                // 选择推送目标设备（未选择时为所有已启用设备）
                 if (enabledDevices.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)

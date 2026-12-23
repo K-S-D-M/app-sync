@@ -21,7 +21,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 纯 JVM 单元测试：覆盖不需要 Android 运行环境的逻辑 */
+/** 纯 JVM 单元测试：覆盖不依赖 Android 运行环境的逻辑 */
 class LogicTests {
 
     // ---------- 配对二维码解析 ----------
@@ -65,7 +65,7 @@ class LogicTests {
         assertEquals(InstallFailures.Kind.OTHER, InstallFailures.classify("something else").kind)
     }
 
-    // ---------- 远端包列表解析与对比 ----------
+    // ---------- 目标设备应用包列表解析与对比 ----------
     @Test
     fun parseRemotePackages() {
         val raw = """
@@ -92,7 +92,7 @@ class LogicTests {
         assertEquals(DeviceCompare.DiffKind.ONLY_REMOTE, kinds["e"])
     }
 
-    // ---------- SPAKE2 自检（Alice/Bob 密钥一致 + 错误密码不一致 + 2B 向量） ----------
+    // ---------- SPAKE2 自检（Alice 与 Bob 密钥一致、错误密码不一致及 2B 向量） ----------
     @Test
     fun spake2SelfTest() {
         val out = Spake2.selfTest()
@@ -115,7 +115,7 @@ class LogicTests {
         assertFalse(NetCheck.isFakeIp("not-an-ip"))
     }
 
-    // ---------- 扫描结果：只保留 ADB 验证可用的非本机设备 ----------
+    // ---------- 扫描结果：仅保留经 ADB 验证可用且非本设备的设备 ----------
     @Test
     fun filterAvailableFoundDevices() {
         val list = listOf(
@@ -130,7 +130,7 @@ class LogicTests {
         assertEquals(listOf("192.168.1.10", "192.168.1.20"), avail.map { it.ip })
     }
 
-    // ---------- 运行日志：环形上限、倒序查看、导出、清空 ----------
+    // ---------- 运行日志：环形上限、倒序查看、导出与清空 ----------
     @Test
     fun appLoggerBufferAndExport() {
         AppLogger.clear()
@@ -139,7 +139,7 @@ class LogicTests {
         AppLogger.e("T", "第三条")
         val snap = AppLogger.snapshot()
         assertEquals(3, snap.size)
-        assertEquals("第三条", snap[0].message) // 最新在前
+        assertEquals("第三条", snap[0].message) // 最新记录在前
         assertEquals(AppLogger.Level.E, snap[0].level)
         assertEquals("第二条 带换行", AppLogger.exportText().lines()[1].substringAfter("W/T "))
         AppLogger.clear()
@@ -147,7 +147,7 @@ class LogicTests {
         assertEquals("", AppLogger.exportText())
     }
 
-    // ---------- 自签证书生成：能被 JDK 解析、公钥与私钥匹配、签名可验证 ----------
+    // ---------- 自签证书生成：可被 JDK 解析、公钥与私钥匹配且签名可验证 ----------
     @Test
     fun selfSignedCertIsValid() {
         val kp = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.genKeyPair()
@@ -156,7 +156,7 @@ class LogicTests {
         val cert = CertificateFactory.getInstance("X.509")
             .generateCertificate(ByteArrayInputStream(pem.toByteArray())) as X509Certificate
         assertEquals(kp.public, cert.publicKey)
-        cert.verify(kp.public) // 用公钥验证签名，不抛异常即通过
+        cert.verify(kp.public) // 使用公钥验证签名，未抛出异常即视为通过
         assertTrue(cert.subjectX500Principal.name.contains("CN=AppSync ADB"))
         assertFalse(cert.notAfter.before(cert.notBefore))
     }

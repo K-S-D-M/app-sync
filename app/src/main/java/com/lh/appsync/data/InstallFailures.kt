@@ -2,17 +2,17 @@ package com.lh.appsync.data
 
 import com.lh.appsync.R
 
-/** 安装失败原因归类：把 adb/pm 的英文报错变成用户能看懂的中文，并标明该怎么做 */
+/** 安装失败原因归类：将 adb/pm 的英文错误信息转换为用户可理解的中文，并说明处理方法 */
 object InstallFailures {
 
     enum class Kind {
         SIGNATURE_MISMATCH, // 签名不同，无法覆盖安装
-        VERSION_DOWNGRADE, // 版本比对方低，被拒
+        VERSION_DOWNGRADE, // 版本低于目标设备现有版本，安装被拒绝
         INSUFFICIENT_STORAGE,
         NO_MATCHING_ABIS,
-        PACKAGE_CONFLICT, // 与已有包冲突（如不同包名同 sharedUserId）
+        PACKAGE_CONFLICT, // 与已有应用包冲突（例如不同包名使用相同 sharedUserId）
         UPDATE_INCOMPATIBLE_OTHER,
-        CONNECTION, // 连接/管道断开，可重试
+        CONNECTION, // 连接或管道断开，可重试
         OTHER
     }
 
@@ -72,7 +72,7 @@ object InstallFailures {
         }
     }
 
-    /** 生成给历史记录用的中文简短说明 */
+    /** 生成供历史记录使用的中文简短说明 */
     fun shortText(message: String?): String {
         val i = classify(message)
         return if (i.detail.isBlank() || i.detail == L10n.get(R.string.error_unknown_reason)) i.title else L10n.get(R.string.sync_label_message, i.title, i.detail.take(120))

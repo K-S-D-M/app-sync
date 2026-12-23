@@ -1,89 +1,89 @@
-# AppSync 说明文档 & Agent 外部接口
+# AppSync 说明文档与 Agent 外部接口
 
-> 本文档汇总 **应用同步 / AppSync** 的全部功能、使用方法，以及供外部 AI Agent 调用的 HTTP 接口。
-> 面向个人单车辆之外的小场景：局域网内多台安卓手机之间同步已安装应用，不需要 root、不需要账号、不走公网。
+> 本文档汇总**应用同步 / AppSync**的全部功能与使用方法，以及供外部 AI Agent 调用的 HTTP 接口。
+> 本项目适用于在局域网内多台 Android 设备之间同步已安装应用的场景，无需 root、账号或公网连接。
 
 ---
 
 ## 1. 项目总览
 
-### 1.1 这是什么
+### 1.1 概述
 
-手机上装了同几款 App，主设备更新后另外几台还得逐台手动更新。AppSync 解决的是「**主设备更新了应用，打开 App 勾选要同步的应用，一键推送到其它设备**」，也能对比差异把对方更新的应用反向拉回本机。
+多台设备安装了相同的应用时，主设备更新后，其他设备仍需逐台手动更新。AppSync 用于解决这一问题：**主设备完成应用更新后，打开 AppSync 勾选待同步的应用，即可一键推送至其他设备**；也可对比版本差异，将目标设备上较新的应用反向拉回本机。
 
-局域网直连、应用本体留在自己手里、不走云、不信任第三方。
+本项目采用局域网直连方式，应用安装包保留在用户自己的设备上，不使用云服务，也不依赖第三方服务。
 
 ### 1.2 功能一览
 
 | 模块 | 能力 |
 |---|---|
-| **应用页** | 列出已安装应用（第三方 / 系统 / 全部），带版本号与体积；搜索、全选；选「发送到」哪几台设备后一键推送，同步中可停止 |
-| **设备页** | 手动添加 IP:端口；扫描同 WiFi 网段开着 ADB 端口的设备并逐个验证 ADB 可用性（✓ 可用显示销售名/Android 版本，可一键添加全部可用设备）；Android 11+ 扫码配对；改名/改 IP/改端口；测试连接；网络状态卡片显示本机 IP 与网关（热点主机 IP），一键「把网关添加为设备」+「对方 IP 怎么查？」引导；虚拟网卡（VPN/代理 TUN）识别与绕过 |
-| **对比页** | 读取对方第三方应用版本逐项对比（本机更新 / 仅本机 / 对方更新 / 仅对方）；搜索框按应用名或包名过滤；一键勾选分类且已勾选项置顶；可推送、可反向拉回（对方 `pm path` → 拉 APK → 系统安装器确认） |
-| **历史页** | 每次推送/拉回的结果与中文失败原因，最多 500 条 |
-| **运行日志**（设置→诊断，或顶栏日志图标） | 记录连接、扫描、安装、签名冲突/超时跳过等事件，按级别筛选、清空、分享导出文本，最多 500 条并落盘 |
-| **设置** | 语言跟随系统（英文默认 / 简体中文 / 繁体中文）、主题（跟随系统/浅色/深色）、使用引导、诊断（运行日志）、**Agent 外部接口**；**关于**：项目主页（GitHub 仓库）与「检查更新」（联网对比 GitHub Releases，发现新版本可在 App 内直接下载安装或打开发布页，支持 GitHub 直连 + 国内镜像回退） |
-| **同步保活** | 前台服务 + WakeLock + WiFi 锁 + 主设备屏幕常亮，切后台/息屏不打断安装 |
+| **应用页** | 列出已安装应用（第三方、系统或全部），显示版本号与体积；支持搜索与全选；选择目标设备后一键推送，同步过程中可停止 |
+| **设备页** | 手动添加设备（填写 IP 地址与端口）；扫描同一 Wi-Fi 网段内已开启 ADB 端口的设备并逐台验证 ADB 可用性（「✓ 可用」时显示销售名称与 Android 版本，可一键添加全部可用设备）；Android 11 及更高版本支持二维码配对；支持修改名称、IP 地址与端口；支持测试连接；网络状态卡片显示本机 IP 地址与网关地址（热点主机 IP 地址），提供一键「将网关添加为设备」与「如何查询目标设备 IP 地址？」引导；支持虚拟网卡（VPN 或代理 TUN）识别与绕过 |
+| **对比页** | 读取目标设备的第三方应用版本并逐项对比（本机版本较新、仅本机安装、目标设备版本较新、仅目标设备安装）；搜索框可按应用名称或包名过滤；可一键勾选某一类别，已勾选项自动置顶；支持推送与反向拉回（通过目标设备的 `pm path` 拉取 APK，再由系统安装器确认） |
+| **历史页** | 记录每次推送与拉回的结果及中文失败原因，最多保留 500 条 |
+| **运行日志**（设置 → 诊断，或顶栏日志图标） | 记录连接、扫描、安装、签名冲突与超时跳过等事件，支持按级别筛选、清空及分享导出文本，最多保留 500 条并持久化保存 |
+| **设置** | 语言可跟随系统（默认英文，另支持简体中文与繁体中文）；主题可选择跟随系统、浅色或深色；提供使用引导、诊断（运行日志）与**Agent 外部接口**；**关于**：项目主页（GitHub 仓库）与「检查更新」（联网对比 GitHub Releases，发现新版本后可在应用内直接下载安装或打开发布页，支持 GitHub 直连并可在失败时回退至国内镜像） |
+| **同步期间保持运行** | 前台服务、WakeLock、Wi-Fi 锁与主设备屏幕常亮，切换至后台或息屏均不中断安装 |
 
 ### 1.3 工作方式
 
-1. 目标设备提前开好 ADB：`adb tcpip 5555`，或 Android 11+ 无线调试且已在本 App 配对；
-2. 主设备勾选应用、选目标设备，App 用内置 dadb（纯 Kotlin，无需 adb 二进制）推 APK 并安装：
-   - 单 APK：`cmd package install -S <大小> -r`；
-   - split APK：`install-create` → `install-write` → `install-commit`，读取真实报错文本归类中文失败原因；
-3. 结果写入「历史」；签名冲突时可「卸载对方并重装」（**会清空对方该应用数据**），弹窗带警告且 **30 秒内未点确定则默认跳过重装**（不改动对方旧包，不卡住其它设备）；
-4. 对比页可反向拉取：本机向对方 `pm path` → 拉 APK → 提交系统 `PackageInstaller` 弹窗安装。
+1. 目标设备应预先启用 ADB：执行 `adb tcpip 5555`，或在 Android 11 及更高版本上开启无线调试并已在 AppSync 中完成配对；
+2. 在主设备上勾选应用并选择目标设备，AppSync 使用内置 dadb（纯 Kotlin 实现，无需 adb 二进制文件）推送 APK 并安装：
+   - 单个 APK：`cmd package install -S <大小> -r`；
+   - split APK：`install-create` → `install-write` → `install-commit`，并读取实际错误信息文本，归类为中文失败原因；
+3. 安装结果写入「历史」；出现签名冲突时可选择「卸载并重新安装」（**将清空目标设备上该应用的数据**），对话框中设有警告，**30 秒内未确认则默认跳过重新安装**（不改动目标设备上的原有应用，也不影响其他设备的同步）；
+4. 对比页支持反向拉回：本机通过目标设备的 `pm path` 获取 APK 路径，拉取 APK 后提交至系统 `PackageInstaller`，由系统对话框确认安装。
 
-> `-r` 只能覆盖安装，**不能降级**（`INSTALL_FAILED_VERSION_DOWNGRADE`）；降级需先卸载对方应用再装，数据会清空。
+> `-r` 仅支持覆盖安装，**不支持降级安装**（`INSTALL_FAILED_VERSION_DOWNGRADE`）；如需降级，必须先卸载目标设备上的应用再重新安装，原有数据将被清空。
 
 ### 1.4 ADB 密钥与安全
 
-- 首次启动在手机本地随机生成 RSA 2048 密钥对（`filesDir/adbkey/`），现场签自签 X.509 证书用于无线调试配对；APK 内不含任何密钥。
-- ≤ v1.6.3 曾把固定私钥打包进 `assets/adbkey/` 并公开，v1.7.0 起自动作废旧密钥并重新生成，目标手机需重新扫码配对或重新点「允许 USB 调试」。
-- ADB `tcpip` 是局域网明文 TCP，只应在可信 WiFi 下使用。
+- 首次启动时在设备本地随机生成 RSA 2048 密钥对（`filesDir/adbkey/`），并据此生成自签名 X.509 证书，用于无线调试配对；APK 内不包含任何密钥。
+- v1.6.3 及更早版本曾将固定私钥打包至 `assets/adbkey/` 并公开，v1.7.0 起将自动作废旧密钥并重新生成，目标设备需重新进行二维码配对或重新确认「允许 USB 调试」。
+- ADB `tcpip` 采用局域网明文 TCP，仅应在可信 Wi-Fi 网络下使用。
 
-### 1.5 何时需要重新连接
+### 1.5 重新连接条件
 
-- 目标重启后 `adbd` 不再监听 TCP：Android 11+ 重开无线调试并扫码；Android 10 及更早重新执行 `adb tcpip 5555`。
-- Android 11+ 无线调试连接端口为随机高位端口，重开后会变，用「扫描」或「扫码配对」重新发现即可。
+- 目标设备重启后，`adbd` 不再监听 TCP 端口：Android 11 及更高版本需重新开启无线调试并扫码连接；Android 10 及更早版本需重新执行 `adb tcpip 5555`。
+- Android 11 及更高版本的无线调试连接端口为随机高位端口，重新开启后端口将发生变化，可通过「扫描」或「二维码配对」重新发现端口。
 
 ### 1.6 构建
 
-- GitHub Actions（`.github/workflows/build.yml`）先跑单元测试，再打 release 包，产物附 `SHA256SUMS.txt`。
-- 本地：`./gradlew assembleDebug`（Windows `gradlew.bat assembleDebug`）；测试 `./gradlew testDebugUnitTest`。
-- release 需环境变量 `KEYSTORE_FILE`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`，缺省直接报错不回退 debug 签名。
-- minSdk 26 / targetSdk 35 / JVM 17；release 开启 R8 + 资源压缩（约 10 MB）。
-- 权限：相机（扫配对码）、通知（Android 13+）、前台服务 dataSync、WakeLock、网络（仅局域网）；不申请定位权限。
+- GitHub Actions（`.github/workflows/build.yml`）先运行单元测试，再构建 Release 安装包，产物附带 `SHA256SUMS.txt`。
+- 本地构建：`./gradlew assembleDebug`（Windows：`gradlew.bat assembleDebug`）；运行测试：`./gradlew testDebugUnitTest`。
+- Release 构建需要设置环境变量 `KEYSTORE_FILE`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`；未设置时直接报告错误，不回退至 Debug 签名。
+- minSdk 26、targetSdk 35、JVM 17；Release 构建启用 R8 与资源压缩（约 10 MB）。
+- 所需权限：相机（扫描配对二维码）、通知（Android 13 及更高版本）、前台服务（dataSync）、WakeLock、网络（仅局域网）；本应用不申请定位权限。
 
 ---
 
-## 2. Agent 外部接口（手机端后台服务）
+## 2. Agent 外部接口（设备端后台服务）
 
-在主设备（装了 AppSync 的手机）上运行一个**局域网 HTTP 服务**，把 AppSync 自身的同步能力暴露给外部 AI Agent。这样当你对 Agent 说「**同步手机的应用**」时，Agent 直接调用本接口即可完成，无需人工点 UI。
+主设备（已安装 AppSync 的设备）上运行**局域网 HTTP 服务**，将 AppSync 自身的同步能力提供给外部 AI Agent 调用。用户向 Agent 提出「**同步手机的应用**」时，Agent 可直接调用本接口完成同步，无需人工操作界面。
 
-### 2.1 开启与鉴权
+### 2.1 启用与鉴权
 
-1. 打开 AppSync → **设置 → Agent 外部接口**，打开开关。
-2. 记下显示的**访问地址**（如 `http://192.168.43.10:1145`）和 **Bearer Token**；Token 可一键复制或重置（重置后旧 Token 立即失效）。
-3. 服务以 Android 前台服务常驻，通知栏显示「Agent 接口运行中」；关闭开关即停止服务。
+1. 打开 AppSync，进入**设置 → Agent 外部接口**，启用开关。
+2. 记录页面显示的**访问地址**（如 `http://192.168.43.10:1145`）与 **Bearer Token**；Token 支持一键复制与重置，重置后旧 Token 立即失效。
+3. 服务以 Android 前台服务形式常驻运行，通知栏显示「Agent 接口运行中」；停用开关后服务随即停止。
 4. 鉴权规则：
-   - **所有调用都必须带鉴权，包括本机回环**（`127.0.0.1` / `::1`）：请求头 `Authorization: Bearer <token>`。不再接受 URL 参数 `?token=`（会进日志/历史）。
-   - 手机本地 CLI 的 token 保存：设置页复制后 `printf '%s' '<token>' > ~/.appsync_token && chmod 600 ~/.appsync_token`，或 `export APPSYNC_TOKEN=<token>`。
-   - 鉴权失败按来源 IP 限速（1 分钟内失败超过 10 次返回 `429`）；请求行/请求头/请求体都有大小上限。
-5. 端口默认 `1145`，可在设置页修改（1024–65535）。**仅监听同一 WiFi / 热点局域网**，不放公网。
+   - **全部调用均必须携带鉴权信息，包括本机回环调用**（`127.0.0.1`、`::1`）：请求头为 `Authorization: Bearer <token>`。不接受通过 URL 参数 `?token=` 传递 Token，以避免 Token 进入日志或历史记录。
+   - 手机本地 CLI 的 Token 保存方式：在设置页复制后执行 `printf '%s' '<token>' > ~/.appsync_token && chmod 600 ~/.appsync_token`，或执行 `export APPSYNC_TOKEN=<token>`。
+   - 鉴权失败时按来源 IP 地址限制请求速率（1 分钟内失败超过 10 次返回 `429`）；请求行、请求头与请求体均设有大小上限。
+5. 默认端口为 `1145`，可在设置页修改（1024–65535）。**服务仅在同一 Wi-Fi 或热点局域网内提供**，不应暴露至公网。
 
-> 安全提示：该接口等同于「本机 AppSync 的操作权」，Token 只保存在本机，不要外泄；只在可信 WiFi 下开启，用毕可关闭开关。
+> 安全提示：该接口等同于本机 AppSync 的操作权限，Token 仅应保存在本机，不得对外披露；仅应在可信 Wi-Fi 网络下启用，使用完毕后应停用开关。
 
-### 2.2 让 Agent 接入（最简）
+### 2.2 Agent 接入说明
 
-把下面这段交给你的 Agent（如 Claude / Cursor / 自定义 Agent），它会用 `curl` 调用：
+将以下说明提供给 Agent（如 Claude、Cursor 或自定义 Agent），Agent 可据此使用 `curl` 调用接口：
 
 ```
 AppSync 在本机局域网提供 HTTP 接口：
-- 地址：http://<设置页显示的本机IP>:1145
-- 鉴权：所有请求加请求头 Authorization: Bearer <设置页显示的Token>
-- 当用户说「同步手机的应用」时：先 GET /status 与 GET /devices 确认设备和应用，
-  然后 POST /command，body 为 {"action":"sync_apps","confirmAll":true}（全量须显式确认；也可带 packages / deviceIds 指定范围），
+- 地址：http://<设置页显示的本机 IP 地址>:1145
+- 鉴权：全部请求均须添加请求头 Authorization: Bearer <设置页显示的 Token>
+- 当用户提出「同步手机的应用」时：先通过 GET /status 与 GET /devices 确认设备与应用，
+  然后调用 POST /command，请求体为 {"action":"sync_apps","confirmAll":true}（全量同步须显式确认；也可通过 packages、deviceIds 指定范围），
   返回 JSON 中的 success / total / records 即为结果。
 ```
 
@@ -91,25 +91,25 @@ AppSync 在本机局域网提供 HTTP 接口：
 
 | 方法 | 路径 | 说明 | 对应 CLI |
 |---|---|---|---|
-| `GET` | `/` 或 `/status` | 服务信息：版本、端口、设备数、应用数、是否同步中、本机 IP | `appsync status` |
+| `GET` | `/` 或 `/status` | 服务信息：版本、端口、设备数量、应用数量、是否正在同步、本机 IP 地址 | `appsync status` |
 | `GET` | `/health` | 健康检查 | `appsync health` |
-| `GET` | `/scan` | 扫描局域网并逐个验证 ADB 可用性，`?ports=5555,5000-5010` | `appsync scan [端口串]` |
-| `POST` | `/connect` | 测试连接，body `{"host":"...","port":5555}` | `appsync connect <IP> [端口]` |
+| `GET` | `/scan` | 扫描局域网并逐台验证 ADB 可用性，`?ports=5555,5000-5010` | `appsync scan [端口列表]` |
+| `POST` | `/connect` | 测试连接，请求体为 `{"host":"...","port":5555}` | `appsync connect <IP 地址> [端口]` |
 | `GET` | `/devices` | 已添加设备列表（含 `id`） | `appsync devices` |
-| `POST` | `/devices` | 添加设备 `{"name":"...","host":"192.168.43.1","port":5555}`；或 `action=update` / `delete` 改删 | `appsync devices add/update/enable/disable/delete` |
-| `PUT` | `/devices` | 按 `id` 改设备（name/host/port/enabled） | `appsync devices update` |
-| `DELETE` | `/devices?id=...` | 按 `id` 删设备 | `appsync devices delete` |
+| `POST` | `/devices` | 添加设备 `{"name":"...","host":"192.168.43.1","port":5555}`；或通过 `action=update`、`delete` 修改或删除设备 | `appsync devices add/update/enable/disable/delete` |
+| `PUT` | `/devices` | 按 `id` 修改设备（name、host、port、enabled） | `appsync devices update` |
+| `DELETE` | `/devices?id=...` | 按 `id` 删除设备 | `appsync devices delete` |
 | `GET` | `/apps` | 本机应用列表，`?filter=third_party\|system\|all` | `appsync apps [filter]` |
-| `GET` | `/pending` | 待同步收件箱：对比全部已启用设备，汇总需更新应用与目标设备（排除名单除外） | `appsync pending` |
-| `POST` | `/sync` | **核心：推送应用**，body 见下 | `appsync sync [k=v ...]` |
-| `POST` | `/command` | 语义化命令入口 `{"action":"sync_apps"}`（也支持 `scan` / `stop`） | `appsync command <action>` |
+| `GET` | `/pending` | 待同步收件箱：对比全部已启用设备，汇总待更新应用与目标设备（忽略名单中的应用除外） | `appsync pending` |
+| `POST` | `/sync` | **推送应用**，请求体见第 2.4 节 | `appsync sync [k=v ...]` |
+| `POST` | `/command` | 语义命令入口 `{"action":"sync_apps"}`（另支持 `scan`、`stop`） | `appsync command <action>` |
 | `POST` | `/stop` | 请求停止当前同步（中断当前传输，已完成记录保留） | `appsync stop` |
 | `GET` | `/logs` | 运行日志，`?limit=100` | `appsync logs [条数]` |
 | `DELETE` | `/logs` | 清空运行日志 | `appsync logs clear` |
 | `GET` | `/history` | 同步历史，`?limit=100` | `appsync history [条数]` |
 | `DELETE` | `/history` | 清空同步历史 | `appsync history clear` |
-| `GET` | `/settings` | 当前设置：主题、端口、服务开关、本机 IP、运行状态（**不返回 token**） | `appsync settings` |
-| `POST` | `/settings` | 修改设置，body 见下 | `appsync settings set <k=v>` |
+| `GET` | `/settings` | 当前设置：主题、端口、服务开关、本机 IP 地址与运行状态（**不返回 Token**） | `appsync settings` |
+| `POST` | `/settings` | 修改设置，请求体见第 2.4 节 | `appsync settings set <k=v>` |
 | `POST` | `/service` | 服务自身控制 `{"action":"restart"\|"stop"}` | `appsync service restart/stop` |
 
 ### 2.4 请求参数
@@ -124,24 +124,24 @@ AppSync 在本机局域网提供 HTTP 接口：
 }
 ```
 
-- `packages`：要推送的包名数组；**省略或空数组 = 全部第三方应用，此时必须同时传 `"confirmAll": true`，否则返回 400**。
-- `confirmAll`：全量同步显式确认，防误触发。
-- `deviceIds`：目标设备 ID 数组（可从 `GET /devices` 获取）；**省略或空数组 = 全部已启用设备**。
+- `packages`：待推送应用的包名数组；**省略或为空数组时表示全部第三方应用，此时必须同时传入 `"confirmAll": true`，否则返回 400**。
+- `confirmAll`：全量同步的显式确认，用于防止误触发。
+- `deviceIds`：目标设备 ID 数组（可通过 `GET /devices` 获取）；**省略或为空数组时表示全部已启用设备**。
 - `filter`：`third_party`（默认）或 `all`（含系统应用）。
 - 返回：`{"ok":true,"success":12,"total":13,"stopped":false,"records":[...]}`。
 
 `POST /command` 支持 `action`：`sync_apps`（等同 `/sync`，也接受 `send_apps`、`同步应用`、`同步手机的应用`）、`scan`、`stop`。
 
-**`POST /settings`**（每项可单独或组合传；改 `port` / `rotateToken` 会自动重启服务）
+**`POST /settings`**（各字段可单独或组合传入；修改 `port` 或 `rotateToken` 后服务将自动重启）
 
 | 字段 | 取值 | 说明 |
 |---|---|---|
 | `theme` | `SYSTEM` / `LIGHT` / `DARK` | 应用主题 |
-| `ignoredApps` | 数组 | 全局忽略名单（包名数组）；POST 可整体替换，或用 `ignore`/`unignore` 单个增删；全量同步自动跳过 |
-| `language` | `SYSTEM` / `ZH_CN` / `ZH_TW` / `EN` | 应用内语言（界面/通知/接口 message；设置页也可切换） |
-| `port` | `1024`–`65535` | 后台服务端口，改动后自动重启 |
-| `agentEnabled` | `true` / `false` | 开启 / 关闭后台服务 |
-| `rotateToken` | `true` | 重置 Bearer Token，旧 Token 立即失效并重启服务 |
+| `ignoredApps` | 数组 | 全局忽略名单（包名数组）；可通过 POST 整体替换，或通过 `ignore`、`unignore` 逐项添加或移除；全量同步时自动跳过 |
+| `language` | `SYSTEM` / `ZH_CN` / `ZH_TW` / `EN` | 应用内语言（界面、通知与接口 message 均随之切换，设置页亦可修改） |
+| `port` | `1024`–`65535` | 后台服务端口，修改后服务自动重启 |
+| `agentEnabled` | `true` / `false` | 启用或停用后台服务 |
+| `rotateToken` | `true` | 重置 Bearer Token，旧 Token 立即失效，服务随后重启 |
 
 返回 `{"ok":true,"changed":[...],"theme":...,"language":...,"agentPort":...,"agentEnabled":...,"restarting":true?}`。
 
@@ -162,27 +162,27 @@ curl -H "$AUTH" "$HOST/scan?ports=5555"
 curl -H "$AUTH" "$HOST/devices"
 curl -H "$AUTH" "$HOST/apps"
 
-# 4. 一句话同步全部应用（Agent 最常用）
+# 4. 全量同步全部应用（Agent 常用）
 curl -H "$AUTH" -H "Content-Type: application/json" \
   -X POST "$HOST/command" -d '{"action":"sync_apps","confirmAll":true}'
 
-# 5. 只推送指定应用到指定设备
+# 5. 仅推送指定应用至指定设备
 curl -H "$AUTH" -H "Content-Type: application/json" \
   -X POST "$HOST/sync" \
   -d '{"packages":["com.example.app1"],"deviceIds":["设备ID1"]}'
 
-# 6. 查看运行日志 / 停止同步
+# 6. 查看运行日志与停止同步
 curl -H "$AUTH" "$HOST/logs?limit=50"
 curl -H "$AUTH" -X POST "$HOST/stop"
 
-# 7. 查看与修改设置（主题 / 端口 / 服务开关 / 重置 token）
+# 7. 查看与修改设置（主题、端口、服务开关与 Token 重置）
 curl -H "$AUTH" "$HOST/settings"
 curl -H "$AUTH" -H "Content-Type: application/json" -X POST "$HOST/settings" \
   -d '{"theme":"DARK","agentEnabled":true}'
 curl -H "$AUTH" -H "Content-Type: application/json" -X POST "$HOST/settings" \
   -d '{"port":1146,"rotateToken":true}'
 
-# 8. 服务控制 / 清空日志与历史 / 设备改删
+# 8. 服务控制、清空日志与历史、修改与删除设备
 curl -H "$AUTH" -H "Content-Type: application/json" -X POST "$HOST/service" -d '{"action":"restart"}'
 curl -H "$AUTH" -X DELETE "$HOST/logs"
 curl -H "$AUTH" -X DELETE "$HOST/history"
@@ -191,46 +191,46 @@ curl -H "$AUTH" -H "Content-Type: application/json" -X POST "$HOST/devices" \
 curl -H "$AUTH" -X DELETE "$HOST/devices?id=设备ID"
 ```
 
-> 手机本地执行时可用 `appsync <命令>` 代替以上 `curl`，同样需要 token（见上文保存方式）；见 `CLI.md`。
+> 在手机本地执行时，可使用 `appsync <命令>` 代替上述 `curl` 调用，同样需要 Token（保存方式见上文）；详见 `CLI.md`。
 
 ### 2.6 实现说明
 
-- 纯 JDK `ServerSocket` 实现，无第三方 HTTP 库依赖；`AgentApiService`（前台服务保活）承载 `AgentHttpServer`。
-- 同步任务与 UI 共用全局锁（SyncCoordinator）：已有同步在进行时返回 `409 Conflict`；任一入口的停止都会中断当前传输。同步前自动预检（同版/更高跳过、ABI/空间/签名检查），多设备并发 2 路，通知栏显示字节级进度。
-- 同步过程复用 `SyncEngine` / `DeviceStore` / `AppScanner2` / `AdbClient`，与 UI 完全解耦，同步结果同样写入历史与运行日志。
-- 参考的类似开源项目：`Cazriel/mcp-server`（Android 端本地 MCP HTTP 服务）、`termux-mcp`、`agent-droid-bridge`；本实现选择更轻量的自定义 REST 风格，专供 AppSync 自身能力。
+- 基于纯 JDK `ServerSocket` 实现，无第三方 HTTP 库依赖；`AgentApiService`（前台服务，保持运行）负责运行 `AgentHttpServer`。
+- 同步任务与 UI 共用全局锁（SyncCoordinator）：已有同步任务运行时返回 `409 Conflict`；任一入口发起的停止请求均会中断当前传输。同步前自动执行预检（版本相同或目标设备版本更高时跳过，并检查 ABI、剩余空间与签名），多台设备并发 2 路推送，通知栏显示字节级进度。
+- 同步过程复用 `SyncEngine`、`DeviceStore`、`AppScanner2` 与 `AdbClient`，与 UI 完全解耦，同步结果同样写入历史与运行日志。
+- 相关开源项目参考：`Cazriel/mcp-server`（Android 端本地 MCP HTTP 服务）、`termux-mcp`、`agent-droid-bridge`；本项目采用轻量化的自定义 REST 风格接口，仅用于提供 AppSync 自身能力。
 
-### 2.7 更新同步规范（每次改动必做）
+### 2.7 文档与命令行同步规范
 
-> **约定：任何功能、设置项、接口的新增或修改，都必须同步更新对应文档与命令行，不允许代码先行、文档滞后。**
+> **约定：新增或修改任何功能、设置项或接口时，必须同步更新对应文档与命令行工具，不得出现代码已更新而文档未同步的情况。**
 
-一次更新至少检查并同步以下清单：
+每次更新至少应核对并同步以下内容：
 
 | 改动内容 | 必须同步 |
 |---|---|
-| 新增 / 修改**设置项**（含主题、端口、服务开关等） | `cli/appsync` 的 `settings` 子命令 + `CLI.md` 设置表 + `AGENT_API.md` `POST /settings` 字段表 + 应用内设置页 |
-| 新增 / 修改 **HTTP 接口** | `AGENT_API.md` §2.3 接口一览表 + §2.4 参数 + §2.5 curl 示例 |
-| 新增 / 修改 **CLI 命令** | `cli/appsync` 的 `usage()` + 实现分支 + `CLI.md` 命令速查与意图映射 |
-| 新增 / 修改**用户可见功能** | `README.md`（中英功能一览/工作方式）+ `AGENT_API.md` §1.2 + 应用内 `HelpScreen.kt` |
-| 版本号 / 构建变更 | `app/build.gradle.kts` + `README.md` 构建说明 |
+| 新增或修改**设置项**（含主题、端口、服务开关等） | `cli/appsync` 的 `settings` 子命令、`CLI.md` 设置表、`AGENT_API.md` 的 `POST /settings` 字段表与应用内设置页 |
+| 新增或修改 **HTTP 接口** | `AGENT_API.md` 第 2.3 节接口一览表、第 2.4 节参数与第 2.5 节 curl 示例 |
+| 新增或修改 **CLI 命令** | `cli/appsync` 的 `usage()`、实现分支，以及 `CLI.md` 命令速查与意图映射 |
+| 新增或修改**用户可见功能** | `README.md`（中文与英文功能一览及工作方式）、`AGENT_API.md` 第 1.2 节与应用内 `HelpScreen.kt` |
+| 版本号或构建变更 | `app/build.gradle.kts` 与 `README.md` 构建说明 |
 
-校验标准：文档中列出的每个设置项/命令，都能在 `cli/appsync` 中找到对应实现；`cli/appsync` 中每个命令，都能在 `CLI.md` 与 `AGENT_API.md` 中查到说明。
+校验标准：文档中列出的每个设置项与命令，均能在 `cli/appsync` 中找到对应实现；`cli/appsync` 中的每个命令，均能在 `CLI.md` 与 `AGENT_API.md` 中查到说明。
 
 ---
 
 ## 3. 手机本地 CLI（`cli/appsync`）
 
-如果 Agent 在**手机本地终端**（Termux 等）运行，可直接使用 `appsync` 命令，无需自己拼 HTTP 请求：
+如 Agent 运行于**手机本地终端**（如 Termux），可直接使用 `appsync` 命令，无需自行构造 HTTP 请求：
 
 ```sh
 pkg install -y curl
 cp cli/appsync "$PREFIX/bin/" && chmod +x "$PREFIX/bin/appsync"
-appsync sync --yes    # 同步全部应用（全量须显式确认）
+appsync sync --yes    # 同步全部应用（全量同步须显式确认）
 appsync settings set theme=DARK
 appsync scan          # 扫描并验证可用设备
 ```
 
-本机回环同样需要 token（`~/.appsync_token` 或 `APPSYNC_TOKEN`），命令覆盖扫描/连接/设备增删改/同步/停止/设置/日志/历史/服务控制全部操作，返回 JSON。完整命令表与「意图 → 命令」映射见 **`CLI.md`**。
+本机回环调用同样需要 Token（`~/.appsync_token` 或 `APPSYNC_TOKEN`）。命令覆盖扫描、连接、设备添加与修改及删除、同步、停止、设置、日志、历史与服务控制等全部操作，并返回 JSON。完整命令表与「意图 → 命令」映射见 **`CLI.md`**。
 
 ---
 
@@ -239,10 +239,10 @@ appsync scan          # 扫描并验证可用设备
 | 文件 | 内容 |
 |---|---|
 | `README.md` | 项目简介、功能、构建、目录结构（中英双语） |
-| `AGENT_API.md` | 本文档：功能汇总 + Agent 外部接口完整说明 |
-| `CLI.md` | 手机本地 `appsync` CLI 说明，供外部 Agent 直接调用命令 |
-| `cli/appsync` | CLI 脚本本体（POSIX sh + curl，零依赖） |
-| 应用内「使用引导」 | 面向普通用户的图文操作说明（HelpScreen） |
-| `app/src/main/java/com/lh/appsync/` | 全部源码，关键文件见 README 目录结构 |
+| `AGENT_API.md` | 本文档：功能汇总与 Agent 外部接口完整说明 |
+| `CLI.md` | 手机本地 `appsync` CLI 说明，供外部 Agent 调用命令 |
+| `cli/appsync` | CLI 脚本（基于 POSIX sh 与 curl，无第三方依赖） |
+| 应用内「使用引导」 | 面向用户的操作说明（HelpScreen） |
+| `app/src/main/java/com/lh/appsync/` | 全部源码；关键文件见 README 目录结构 |
 
-> 注：接口返回的 `message` 文案跟随手机系统语言（英文 / 简体中文 / 繁体中文），JSON 字段名与 action 值不变。
+> 注：接口返回的 `message` 文案随设备系统语言切换（英文、简体中文或繁体中文），JSON 字段名与 action 值不变。

@@ -404,7 +404,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (upd is AppUpdate.CheckResult.Update) {
-                        // F-Droid 版不提供应用内下载更新（商店政策），只引导去发布页/商店
+                        // F-Droid 版本不提供应用内下载更新（遵循商店政策），仅引导用户前往发布页或商店
                         if (BuildConfig.SELF_UPDATE) {
                             TextButton(enabled = !downloading, onClick = { downloadAndInstall(upd.release) }) {
                                 Text(if (downloading) stringResource(R.string.settings_downloading) else stringResource(R.string.settings_download_and_install))

@@ -2,7 +2,7 @@ package com.lh.appsync.data
 
 import android.graphics.drawable.Drawable
 
-/** 一台目标设备（从设备） */
+/** 一台目标设备 */
 data class TargetDevice(
     val id: String,
     val name: String,
@@ -14,12 +14,12 @@ data class TargetDevice(
     val lastSeen: Long = 0L,
     val lastConnected: Long = 0L,
     val enabled: Boolean = true,
-    /** 稳定身份（连接成功时记录）：无线调试端口变化后靠它自动找回 */
+    /** 稳定身份标识（连接成功时记录）：无线调试端口变化后，据此自动恢复连接 */
     val androidId: String = "",
     val serial: String = ""
 )
 
-/** 主设备上已安装的一个应用 */
+/** 本设备上已安装的一个应用 */
 data class AppEntry(
     val packageName: String,
     val label: String,
@@ -32,7 +32,7 @@ data class AppEntry(
     val lastUpdated: Long = 0L
 )
 
-/** 某设备上的安装状态 */
+/** 目标设备上的安装状态 */
 enum class InstallState { PENDING, INSTALLING, SUCCESS, FAILED, SKIPPED }
 
 data class DeviceInstallStatus(
@@ -42,7 +42,7 @@ data class DeviceInstallStatus(
     val installedVersionCode: Long = 0L
 )
 
-/** 一次同步任务中的一项 */
+/** 一次同步任务中的单个项目 */
 data class SyncItem(
     val app: AppEntry,
     val statuses: Map<String, DeviceInstallStatus> = emptyMap()

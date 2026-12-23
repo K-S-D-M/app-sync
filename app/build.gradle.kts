@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
-// 只有当本次构建命令里包含 Release 任务时才强制要求签名环境变量；
+// 仅当本次构建命令包含 Release 任务时，才强制要求签名环境变量；
 // 本地 ./gradlew assembleDebug 不受影响。
 val buildingRelease = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 
@@ -21,12 +21,12 @@ android {
         targetSdk = 35
         versionCode = 27
         versionName = "1.8.0"
-        // 只打 64 位 ARM：现代安卓机全支持，可剔除 conscrypt 等库多余的 x86/x86_64/armeabi-v7a
-        // 原生库，APK 从约 11MB 降到约 5MB；第三方依赖的 so 也统一受此过滤约束
+        // 仅构建 64 位 ARM 版本：现代 Android 设备均支持，可剔除 conscrypt 等库中多余的 x86/x86_64/armeabi-v7a
+        // 原生库，APK 体积由约 11MB 降至约 5MB；第三方依赖的 .so 文件亦统一受此过滤约束
         ndk { abiFilters += listOf("arm64-v8a") }
-        // 发行渠道开关：默认（GitHub 版）保留应用内自更新下载；F-Droid 构建时传
-        // -Pfdroid 禁用自更新（商店政策：不得绕过商店自行下载更新），只提示。
-        // 用属性而非 flavor，避免改变现有 CI 任务名与 APK 输出路径。
+        // 发行渠道开关：默认版本（GitHub 版）保留应用内自更新下载；F-Droid 构建时传入
+        // -Pfdroid 禁用自更新（遵循商店政策：不得绕过商店自行下载更新），仅显示提示。
+        // 使用属性而非 flavor，以避免改变现有 CI 任务名称与 APK 输出路径。
         buildConfigField("boolean", "SELF_UPDATE", if (project.hasProperty("fdroid")) "false" else "true")
     }
 
@@ -44,14 +44,14 @@ android {
 
     buildTypes {
         release {
-            // 开启 R8 混淆压缩 + 资源压缩：release APK 从 22MB+ 明显瘦身
+            // 开启 R8 混淆压缩与资源压缩：release APK 体积由 22MB 以上明显减小
             isMinifyEnabled = true
             isShrinkResources = true
             val rel = signingConfigs.getByName("release")
             if (rel.storeFile != null) {
                 signingConfig = rel
             } else if (buildingRelease) {
-                // 不再静默回退 debug 签名：避免本地打出的“release 包”签名和 CI 不一致导致覆盖安装失败
+                // 不再静默回退至 debug 签名：避免本地构建的 release 包签名与 CI 不一致，导致覆盖安装失败
                 throw GradleException(
                     "打 release 包需要环境变量 KEYSTORE_FILE / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD；" +
                         "本地调试请用 assembleDebug。"
@@ -98,20 +98,20 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.datastore.preferences)
-    // QR 扫码（CameraX + ZXing 解码）
+    // 二维码扫码（CameraX 与 ZXing 解码）
     implementation(libs.camera.core)
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.zxing.core)
-    // TLS1.3 exportKeyingMaterial 需要 Conscrypt
+    // TLS 1.3 的 exportKeyingMaterial 需要 Conscrypt
     implementation(libs.conscrypt.android)
     implementation(libs.kotlinx.coroutines.android)
 
     // ADB client (no adb binary required)
     implementation(libs.dadb)
 
-    // 单元测试（纯 JVM：差异对比 / 失败归类 / 配对码解析 / SPAKE2 / 证书生成）
+    // 单元测试（纯 JVM：差异对比、失败归类、配对码解析、SPAKE2 与证书生成）
     testImplementation(libs.junit)
 }
 

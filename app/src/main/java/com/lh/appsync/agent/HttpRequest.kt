@@ -10,10 +10,10 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Agent HTTP 请求的纯逻辑解析与鉴权（可单测）：
- * - 按字节读请求行/请求头/请求体，再 UTF-8 解码（中文 body 不再按字符数误读超时）；
- * - 请求行、请求头数量与总长、请求体大小都有上限；
- * - 鉴权只认 Authorization: Bearer <token>（回环也不免），常量时间比较；
+ * Agent HTTP 请求的纯逻辑解析与鉴权（可进行单元测试）：
+ * - 按字节读取请求行、请求头与请求体，再以 UTF-8 解码（中文请求体不再因按字符数读取而误判超时）；
+ * - 请求行、请求头数量与总长、请求体大小均设有上限；
+ * - 鉴权仅接受 Authorization: Bearer <token>（回环地址亦不免除），并使用常量时间比较；
  * - 鉴权失败按来源 IP 限速。
  */
 object HttpRequest {
@@ -33,7 +33,7 @@ object HttpRequest {
         val body: String
     )
 
-    /** 从输入流读一整条请求；格式错误抛 HttpError（带应返回的状态码）。 */
+    /** 从输入流读取完整请求；格式错误时抛出 HttpError（包含应返回的状态码）。 */
     fun read(input: InputStream): Parsed? {
         val buf = if (input is BufferedInputStream) input else BufferedInputStream(input)
         val requestLine = readLineBytes(buf, MAX_LINE_BYTES) ?: return null
@@ -73,7 +73,7 @@ object HttpRequest {
         return Parsed(method, path, query, headers, body)
     }
 
-    /** 读一行（\r\n 或 \n 结尾），按字节限长，UTF-8 解码；EOF 且无数据返回 null。 */
+    /** 读取一行（以 \r\n 或 \n 结尾），按字节限制长度并以 UTF-8 解码；到达 EOF 且无数据时返回 null。 */
     private fun readLineBytes(input: InputStream, maxBytes: Int): String? {
         val out = ByteArrayOutputStream()
         var prevCr = false
@@ -85,7 +85,7 @@ object HttpRequest {
             }
             if (prevCr) {
                 if (b == '\n'.code) break
-                // 裸 \r 不是行尾，把它当普通字节补回去
+                // 单独的 \r 不是行尾，应将其作为普通字节补回
                 out.write('\r'.code)
                 prevCr = false
             }
@@ -114,7 +114,7 @@ object HttpRequest {
         return out
     }
 
-    /** 只认 Authorization: Bearer <token>；不接受 URL 参数 token。常量时间比较防时序猜测。 */
+    /** 仅接受 Authorization: Bearer <token>；不接受 URL 参数 token。使用常量时间比较，以防范时序猜测。 */
     fun isAuthorized(headers: Map<String, String>, expectedToken: String): Boolean {
         if (expectedToken.isEmpty()) return false
         val auth = headers["authorization"] ?: return false
@@ -130,14 +130,14 @@ object HttpRequest {
     }
 }
 
-/** 鉴权失败限速：同一来源 IP 在窗口内失败过多则暂时拒绝（429）。 */
+/** 鉴权失败限速：同一来源 IP 在时间窗口内失败次数过多时，暂时拒绝后续请求（429）。 */
 class AuthRateLimiter(
     private val maxFailures: Int = 10,
     private val windowMs: Long = 60_000
 ) {
     private val failures = ConcurrentHashMap<String, ArrayDeque<Long>>()
 
-    /** 记录一次失败；返回 true 表示已超限，应拒绝后续请求。 */
+    /** 记录一次鉴权失败；返回 true 表示已超过限额，应拒绝后续请求。 */
     fun recordFailure(ip: String, nowMs: Long = System.currentTimeMillis()): Boolean {
         val q = failures.computeIfAbsent(ip) { ArrayDeque() }
         synchronized(q) {

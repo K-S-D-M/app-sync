@@ -23,11 +23,11 @@ import org.json.JSONObject
 
 /**
  * 项目主页、版本更新检查与应用内下载安装。
- * 检查与下载均支持 GitHub 直连 + 国内镜像自动回退；仅访问公开仓库的 releases/latest。
+ * 检查与下载均支持 GitHub 直连及国内镜像自动回退；仅访问公开仓库的 releases/latest。
  * 安全校验：Release 只附 APK，SHA-256 写在更新日志末尾（固定格式
- * `SHA256 (app-release.apk): <64位hex>`）。下载后必须同时通过哈希、包名、
- * 版本号、签名证书四项校验才调安装器；日志里解析不到哈希时拒绝自动安装
- * （含旧版本 Release），提示去发布页手动下载，避免镜像篡改。
+ * `SHA256 (app-release.apk): <64位hex>`）。下载后须同时通过哈希、包名、
+ * 版本号、签名证书四项校验，方可调用安装程序；无法从更新日志中解析哈希时，拒绝自动安装
+ * （含旧版本 Release），提示用户前往发布页手动下载，避免镜像篡改。
  */
 object AppUpdate {
     const val PROJECT_URL = "https://github.com/K-S-D-M/app-sync"
@@ -35,7 +35,7 @@ object AppUpdate {
     private const val API_PATH = "repos/K-S-D-M/app-sync/releases/latest"
     private const val RELEASE_DOWNLOAD = "https://github.com/K-S-D-M/app-sync/releases/download"
 
-    // 镜像站：仅用于加速访问公开仓库，按可用性回退
+    // 镜像站点：仅用于加速访问公开仓库，并按可用性回退
     private val API_SOURCES = listOf(
         "https://api.github.com/$API_PATH",
         "https://gh-proxy.com/https://api.github.com/$API_PATH"
@@ -47,9 +47,9 @@ object AppUpdate {
         val url: String,
         val downloadUrl: String,
         val notes: String,
-        /** APK 文件名（Release 资产名），用于匹配日志末尾的哈希行 */
+        /** APK 文件名（Release 资产名称），用于匹配更新日志末尾的哈希行 */
         val apkName: String = "app-release.apk",
-        /** 更新日志末尾声明的 APK SHA-256（小写 hex）；null 表示日志未声明 */
+        /** 更新日志末尾声明的 APK SHA-256（小写十六进制）；为 null 时表示更新日志未声明 */
         val sha256: String? = null
     )
 
@@ -64,7 +64,7 @@ object AppUpdate {
         data class Failed(val message: String) : DownloadResult
     }
 
-    /** 同步执行网络请求，需在 Dispatchers.IO 中调用 */
+    /** 同步执行网络请求，须在 Dispatchers.IO 中调用 */
     fun check(currentVersion: String): CheckResult {
         var lastErr = L10n.get(R.string.settings_update_cannot_connect_github)
         for (api in API_SOURCES) {
@@ -92,9 +92,9 @@ object AppUpdate {
     }
 
     /**
-     * 同步下载 APK 并校验，多源回退；onProgress 回调 0..100；需在 Dispatchers.IO 中调用。
+     * 同步下载并校验 APK，支持多源回退；onProgress 回调范围为 0..100；须在 Dispatchers.IO 中调用。
      * 校验顺序：日志哈希存在 → 下载 → SHA-256 一致 → 包名/版本/签名与当前应用一致。
-     * 任一不过都删掉文件并返回失败，绝不调安装器。
+     * 任一校验未通过时，均删除文件并返回失败，且不调用安装程序。
      */
     fun downloadApk(release: Release, onProgress: (Int) -> Unit): DownloadResult {
         if (!BuildConfig.SELF_UPDATE) {
@@ -136,7 +136,7 @@ object AppUpdate {
                 } finally {
                     out.close()
                 }
-                // 校验是 ZIP/APK 魔数 PK，避免把错误页当 APK 装
+                // 校验 ZIP/APK 魔数 PK，避免将错误页面作为 APK 安装
                 val header = ByteArray(2)
                 val fis = FileInputStream(tmp)
                 val got = fis.read(header)
@@ -146,7 +146,7 @@ object AppUpdate {
                     tmp.delete()
                     continue
                 }
-                // 哈希校验：与更新日志末尾声明的 SHA-256 比对（镜像源同样要过这一关）
+                // 哈希校验：将下载文件与更新日志末尾声明的 SHA-256 进行比对（镜像源亦须通过此项校验）
                 val actualSha = sha256Hex(tmp)
                 if (!actualSha.equals(expectedSha, ignoreCase = true)) {
                     lastErr = L10n.get(R.string.settings_update_sha256_mismatch, expectedSha, actualSha)
@@ -154,7 +154,7 @@ object AppUpdate {
                     tmp.delete()
                     continue
                 }
-                // 包名 / 版本 / 签名校验：必须是本应用的新版本且与当前签名一致
+                // 包名、版本与签名校验：下载文件须为本应用的新版本，且与当前签名一致
                 val verifyErr = verifyPackage(tmp, release)
                 if (verifyErr != null) {
                     lastErr = verifyErr
@@ -181,7 +181,7 @@ object AppUpdate {
         return DownloadResult.Failed(lastErr)
     }
 
-    /** 调起系统安装器；若未授权「安装未知应用」，先跳转到系统授权页 */
+    /** 启动系统安装程序；若未授权“安装未知应用”，先跳转至系统授权页 */
     fun installApk(context: Context, file: File): Boolean {
         if (!context.packageManager.canRequestPackageInstalls()) {
             runCatching {
@@ -203,7 +203,7 @@ object AppUpdate {
             context.startActivity(intent)
             true
         } catch (e: Exception) {
-            AppLogger.w("AppUpdate", "调起安装失败：${e.message}")
+            AppLogger.w("AppUpdate", "启动安装程序失败：${e.message}")
             false
         }
     }
@@ -242,7 +242,7 @@ object AppUpdate {
         }
     }
 
-    /** 在 Release 资产里找 APK，返回 文件名 to 下载地址 */
+    /** 在 Release 资产中查找 APK，返回文件名及下载地址 */
     private fun findApkAsset(assets: org.json.JSONArray?): Pair<String, String>? {
         if (assets == null) return null
         for (i in 0 until assets.length()) {
@@ -257,9 +257,9 @@ object AppUpdate {
     }
 
     /**
-     * 解析更新日志末尾的哈希行。约定固定格式（发版时写在日志最后）：
+     * 解析更新日志末尾的哈希行。约定固定格式（发布版本时写入更新日志末尾）：
      *   SHA256 (app-release.apk): <64位hex>
-     * 也兼容不带文件名的 `SHA256: <hex>`。带文件名时必须与 APK 资产名一致才采信。
+     * 亦兼容不带文件名的 `SHA256: <hex>`。包含文件名时，须与 APK 资产名称一致方可采信。
      */
     fun parseReleaseSha256(notes: String, apkName: String): String? {
         val withName = Regex("""(?im)^\s*SHA-?256\s*\(\s*([^)]+?)\s*\)\s*[:：]\s*([0-9a-fA-F]{64})\s*$""")
@@ -272,7 +272,7 @@ object AppUpdate {
         return plain.find(notes)?.groupValues?.get(1)?.lowercase()
     }
 
-    /** 计算文件 SHA-256（小写 hex） */
+    /** 计算文件 SHA-256（小写十六进制） */
     fun sha256Hex(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).use { input ->
@@ -286,7 +286,7 @@ object AppUpdate {
         return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
-    /** 校验下载包的包名、版本号、签名证书；通过返回 null，否则返回中文失败原因。 */
+    /** 校验下载文件的包名、版本号与签名证书；校验通过时返回 null，否则返回中文失败原因。 */
     private fun verifyPackage(apk: File, release: Release): String? {
         val ctx = App.instance ?: return L10n.get(R.string.settings_update_cannot_verify_no_context)
         val pm = ctx.packageManager
@@ -329,7 +329,7 @@ object AppUpdate {
         }.toSet()
     }
 
-    /** 纯 JVM 版本号比较：a 是否高于 b（形如 1.7.6，可带 v 前缀） */
+    /** 纯 JVM 版本号比较：判断 a 是否高于 b（形式如 1.7.6，可带 v 前缀） */
     fun isNewer(a: String, b: String): Boolean {
         val pa = a.trim().removePrefix("v").removePrefix("V").split('.').map { it.toIntOrNull() ?: 0 }
         val pb = b.trim().removePrefix("v").removePrefix("V").split('.').map { it.toIntOrNull() ?: 0 }

@@ -29,17 +29,17 @@ fun DevicesTab(vm: SyncViewModel) {
     val scanningLan by vm.scanningLan.collectAsState()
     val verifyingFound by vm.verifyingFound.collectAsState()
     val busy by vm.busy.collectAsState()
-    // 当前网络状态（本机 WiFi IP / 网关 / 是否开着代理虚拟网卡）与虚拟网卡提醒
+    // 当前网络状态（本设备 Wi-Fi IP、网关、代理虚拟网卡是否开启）与虚拟网卡提醒
     val netInfo by vm.netInfo.collectAsState()
     val vpnNotice by vm.vpnNotice.collectAsState()
     var showIpGuide by remember { mutableStateOf(false) }
-    // 每次进入设备页检测一次网络（切到其他 Tab 再回来会重新检测，比如刚连上热点/刚关掉代理）
+    // 每次进入设备页时检测一次网络（切换至其他页签后返回时将重新检测，例如刚连接热点或刚关闭代理）
     LaunchedEffect(Unit) { vm.refreshNetInfo() }
     var showDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("5555") }
-    // 编辑已有设备（改名称/IP/端口）
+    // 编辑已有设备（修改名称、IP 或端口）
     var editDevice by remember { mutableStateOf<TargetDevice?>(null) }
     var editName by remember { mutableStateOf("") }
     var editHost by remember { mutableStateOf("") }
@@ -125,7 +125,7 @@ fun DevicesTab(vm: SyncViewModel) {
             }
         }
 
-        // 当前网络状态卡片：识别虚拟网卡（VPN/TUN）并引导；连着热点时直接显示本机 IP 与网关（对方手机 IP）
+        // 当前网络状态卡片：识别虚拟网卡（VPN/TUN）并提供引导；连接热点时直接显示本设备 IP 与网关（目标设备 IP）
         item {
             val info = netInfo
             Card(
@@ -389,7 +389,7 @@ fun DevicesTab(vm: SyncViewModel) {
         )
     }
 
-    // 虚拟网卡（VPN / 代理 TUN）提醒弹窗：说明原因、推荐关闭，附带“尝试绕过”入口
+    // 虚拟网卡（VPN 或代理 TUN）提醒对话框：说明原因并建议关闭，同时提供“尝试绕过”入口
     vpnNotice?.let { info ->
         AlertDialog(
             onDismissRequest = { vm.dismissVpnNotice() },
@@ -444,7 +444,7 @@ fun DevicesTab(vm: SyncViewModel) {
         )
     }
 
-    // 对方手机（热点主机）IP 查找引导弹窗
+    // 目标设备（热点主机）IP 查找引导对话框
     if (showIpGuide) {
         AlertDialog(
             onDismissRequest = { showIpGuide = false },

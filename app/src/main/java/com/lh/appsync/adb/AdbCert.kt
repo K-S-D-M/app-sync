@@ -18,11 +18,11 @@ import java.util.TimeZone
 /**
  * 自签 X.509 v3 证书生成器（纯 JVM，无第三方依赖）。
  *
- * 为什么需要它：
- *   1. ADB 无线调试配对时，客户端要出示一张 TLS 客户端证书；
- *   2. 现在 adbkey 私钥改为首次运行时在手机上随机生成（不再把密钥打包进 APK），
- *      所以证书也必须用这把新私钥现场签名，才能和私钥配对；
- *   3. Android SDK 没有内置“生成 X.509 证书”的 API，这里按 DER 规范手写最小实现。
+ * 设计原因：
+ *   1. ADB 无线调试配对时，客户端须提供 TLS 客户端证书；
+ *   2. adbkey 私钥改为首次运行时在设备本地随机生成（不再把密钥打包进 APK），
+ *      因此证书须使用该新私钥即时签名，以与私钥匹配；
+ *   3. Android SDK 未提供“生成 X.509 证书”的 API，此处按 DER 规范实现最小功能。
  *
  * 只生成 sha256WithRSA 签名、CN=AppSync ADB 的自签证书。
  * （ADB 配对服务端不校验证书链，只要求证书公钥与握手时的私钥匹配。）
@@ -97,13 +97,13 @@ object AdbCert {
     )
 
     /**
-     * 用 [privateKey]（RSA，PKCS#8 解析出来的）生成自签证书，返回 PEM 文本。
+     * 用 [privateKey]（RSA，由 PKCS#8 解析得到）生成自签证书，返回 PEM 文本。
      *
-     * @param validityDays 有效期天数（从当前时间往前留 1 天容错，避免设备时钟偏差导致“证书尚未生效”）
+     * @param validityDays 有效期天数（生效时间提前 1 天，以容忍设备时钟偏差，避免出现“证书尚未生效”）
      */
     fun generatePem(privateKey: PrivateKey, cn: String = "AppSync ADB", validityDays: Int = 3650): String {
         require(privateKey is RSAPrivateCrtKey) { "只支持 RSA 私钥" }
-        // 从私钥里的 CRT 参数还原公钥，再导出标准 SubjectPublicKeyInfo（DER）
+        // 根据私钥中的 CRT 参数还原公钥，再导出标准 SubjectPublicKeyInfo（DER）
         val rsaPub: PublicKey = KeyFactory.getInstance("RSA")
             .generatePublic(RSAPublicKeySpec(privateKey.modulus, privateKey.publicExponent))
         val spki = rsaPub.encoded
@@ -125,7 +125,7 @@ object AdbCert {
             spki
         )
 
-        // 用私钥对 TBS 做 SHA256withRSA 签名
+        // 使用私钥对 TBS 进行 SHA256withRSA 签名
         val sig = Signature.getInstance("SHA256withRSA").run {
             initSign(privateKey)
             update(tbs)
@@ -135,7 +135,7 @@ object AdbCert {
         // Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm, signatureValue BIT STRING }
         val certDer = seq(tbs, ALG_SHA256_RSA, tlv(0x03, concat(byteArrayOf(0), sig)))
 
-        // DER -> PEM（64 字符一行）
+        // DER -> PEM（每行 64 个字符）
         val b64 = Base64.getMimeEncoder(64, "\n".toByteArray(Charsets.US_ASCII)).encodeToString(certDer)
         return "-----BEGIN CERTIFICATE-----\n$b64\n-----END CERTIFICATE-----\n"
     }

@@ -14,7 +14,7 @@ import androidx.core.view.WindowCompat
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-// 固定色板（不再跟随壁纸动态取色）：浅色用柔和灰白而非纯白，深色压低表面亮度，避免早晚刺眼
+// 固定色板（不再跟随壁纸动态取色）：浅色模式使用柔和灰白而非纯白，深色模式降低表面亮度，避免在早晚环境中过于刺眼
 private val LightColors = lightColorScheme(
     primary = Color(0xFF2E62D9),
     onPrimary = Color.White,

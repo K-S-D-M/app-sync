@@ -6,8 +6,8 @@ import java.security.SecureRandom
 import java.util.Locale
 
 /**
- * Agent 外部接口的配置：开关、端口、Bearer 鉴权 token。
- * token 首次访问时自动生成并持久化，设置页可查看/重置；默认关闭服务，用户主动开启。
+ * Agent 外部接口的配置：开关、端口与 Bearer 鉴权 token。
+ * token 在首次访问时自动生成并持久化，可在设置页查看或重置；服务默认关闭，由用户主动开启。
  */
 object AgentApiConfig {
     private const val PREF = "agent_api"
@@ -43,6 +43,6 @@ object AgentApiConfig {
         return token(ctx)
     }
 
-    /** 当前可用的局域网本机 IP（仅供设置页展示地址） */
+    /** 当前可用的局域网本设备 IP（仅供设置页展示地址） */
     fun localIp(ctx: Context): String? = LanScanner.inspect(ctx).wifiIp
 }

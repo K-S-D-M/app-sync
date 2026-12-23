@@ -7,9 +7,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 应用运行日志：内存环形缓冲 + 落盘到 filesDir/logs/applog.txt，方便排查连接/安装/签名冲突等问题。
- * - 纯 JVM 逻辑（不依赖 Android 运行时），可单元测试；
- * - 落盘失败不影响主流程，全部静默兜底；
+ * 应用运行日志：内存环形缓冲并写入 filesDir/logs/applog.txt，便于排查连接、安装、签名冲突等问题。
+ * - 纯 JVM 逻辑（不依赖 Android 运行时），可进行单元测试；
+ * - 写入文件失败不影响主流程，相关异常均静默处理；
  * - 最多保留 [MAX_ENTRIES] 条，避免长期占用空间。
  */
 object AppLogger {
@@ -32,7 +32,7 @@ object AppLogger {
     private val entries = ArrayDeque<Entry>(MAX_ENTRIES)
     private var file: File? = null
 
-    /** 由 Application 初始化一次，指定落盘目录 */
+    /** 由 Application 初始化一次，并指定日志文件目录 */
     fun init(context: Context) {
         runCatching {
             val dir = File(context.filesDir, "logs")
@@ -41,7 +41,7 @@ object AppLogger {
         }
     }
 
-    /** 写一条日志（线程安全），同时输出到 logcat 与文件 */
+    /** 写入一条日志（线程安全），同时输出至 logcat 与文件 */
     @Synchronized
     fun log(level: Level, tag: String, message: String) {
         val msg = message.replace('\n', ' ').trim()
@@ -52,7 +52,7 @@ object AppLogger {
             val f = file ?: return@runCatching
             if (!f.exists()) f.writeText("")
             f.appendText(e.format(fmt) + "\n")
-            // 文件超过约 500 条时截断为最近 MAX_ENTRIES 条
+            // 文件超过约 500 条时，截断为最近的 MAX_ENTRIES 条
             if (f.length() > 64 * 1024) {
                 val lines = f.readLines().takeLast(MAX_ENTRIES)
                 f.writeText(lines.joinToString("\n") + "\n")
@@ -65,11 +65,11 @@ object AppLogger {
     fun w(tag: String, message: String) = log(Level.W, tag, message)
     fun e(tag: String, message: String) = log(Level.E, tag, message)
 
-    /** 返回最新的日志（倒序，最新的在前），供界面展示 */
+    /** 返回最新日志（按时间倒序，最新记录在前），供界面展示 */
     @Synchronized
     fun snapshot(): List<Entry> = entries.toList().asReversed()
 
-    /** 导出为纯文本（时间正序，最新的在后），供分享/复制 */
+    /** 导出为纯文本（按时间正序，最新记录在后），供分享或复制 */
     @Synchronized
     fun exportText(): String = entries.joinToString("\n") { it.format(fmt) }
 

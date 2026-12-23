@@ -34,7 +34,7 @@ import com.google.zxing.common.HybridBinarizer
 import com.lh.appsync.R
 import java.util.concurrent.Executors
 
-/** 扫二维码 -> 解析 WIFI:T:ADB;S:xxx;P:yyy;; -> 配对 */
+/** 扫描二维码，解析 WIFI:T:ADB;S:xxx;P:yyy;;，随后执行配对 */
 @Composable
 fun QrScanScreen(onScanned: (String) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current

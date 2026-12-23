@@ -36,7 +36,7 @@ class DeviceStore(private val context: Context) {
 
     suspend fun saveLanguage(language: AppLanguage) {
         context.dataStore.edit { it[KEY_LANGUAGE] = language.name }
-        // 同步镜像供 attachBaseContext 冷启动读取（见 LocaleHelper）
+        // 同步镜像供 attachBaseContext 在冷启动时读取（见 LocaleHelper）
         LocaleHelper.mirror(context, language)
     }
 
@@ -91,7 +91,7 @@ class DeviceStore(private val context: Context) {
 
     suspend fun appendHistory(records: List<SyncRecord>) {
         if (records.isEmpty()) return
-        // 在 DataStore edit 变换内读-改-写，避免并发追加互相覆盖
+        // 在 DataStore edit 变换内执行读取、修改与写入，避免并发追加时相互覆盖
         context.dataStore.edit { prefs ->
             val existing = parseHistory(prefs[KEY_HISTORY]).toMutableList()
             existing.addAll(0, records)
@@ -137,7 +137,7 @@ class DeviceStore(private val context: Context) {
         return arr.toString()
     }
 
-    /** 待同步收件箱排除名单（包名集合，持久化） */
+    /** 待同步忽略名单（包名集合，持久化） */
     suspend fun loadExcluded(): Set<String> {
         val raw = context.dataStore.data.first()[KEY_EXCLUDED] ?: return emptySet()
         return runCatching {

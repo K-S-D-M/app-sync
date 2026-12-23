@@ -19,8 +19,8 @@ import com.lh.appsync.data.LocaleHelper
 import com.lh.appsync.ui.MainActivity
 
 /**
- * Agent 外部接口的后台前台服务：保活 + 承载 [AgentHttpServer]。
- * 由用户在设置页主动开启/关闭，服务不随 App 退出而自动停止（可长期在后台监听局域网）。
+ * Agent 外部接口的前台服务：保持服务运行并承载 [AgentHttpServer]。
+ * 由用户在设置页主动开启或关闭；服务不会随应用退出而自动停止（可在后台长期监听局域网请求）。
  */
 class AgentApiService : Service() {
 
@@ -49,7 +49,7 @@ class AgentApiService : Service() {
             runCatching { ctx.stopService(Intent(ctx, AgentApiService::class.java)) }
         }
 
-        /** 重启服务（改端口/重置配置后生效）：延迟一点，让当前 HTTP 响应先发出去 */
+        /** 重启服务（修改端口或重置配置后生效）：延迟一段时间，以便先发送当前 HTTP 响应 */
         fun restart(ctx: Context) {
             Thread {
                 try {
@@ -96,7 +96,7 @@ class AgentApiService : Service() {
             }
         }
         sendState(true)
-        AppLogger.i("AgentApi", "后台服务已开启，端口 $port")
+        AppLogger.i("AgentApi", "后台服务已启动，端口 $port")
         return START_STICKY
     }
 
@@ -105,7 +105,7 @@ class AgentApiService : Service() {
         httpServer = null
         running = false
         sendState(false)
-        AppLogger.i("AgentApi", "后台服务已关闭")
+        AppLogger.i("AgentApi", "后台服务已停止")
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

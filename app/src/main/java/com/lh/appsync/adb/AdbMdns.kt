@@ -11,21 +11,21 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 用 Android 自带 NsdManager 找 adb 的 mDNS 服务：
+ * 使用 Android 内置 NsdManager 查找 adb 的 mDNS 服务：
  *   _adb-tls-pairing._tcp   -> 无线调试配对端口（随机）
  *   _adb-tls-connect._tcp   -> 无线调试连接端口（随机）
  *
- * 配对流程：扫码拿到 WIFI:T:ADB;S:<service>;P:<code>;;，
- * 然后找名字里带 <service> 的 _adb-tls-pairing 服务，拿到 ip:端口 去 pair。
+ * 配对流程：扫码获取 WIFI:T:ADB;S:<service>;P:<code>;;，
+ * 随后查找名称包含 <service> 的 _adb-tls-pairing 服务，获取 IP 地址与端口后执行配对。
  *
- * 注意：找到服务后必须调用 stopServiceDiscovery，否则监听器会一直挂着，
- * 多次配对/重试后系统会返回 FAILURE_ALREADY_ACTIVE（旧版本就漏了这一步）。
+ * 注意：找到服务后须调用 stopServiceDiscovery，否则监听器将持续存在，
+ * 多次配对或重试后系统将返回 FAILURE_ALREADY_ACTIVE（旧版本遗漏了此步骤）。
  */
 object AdbMdns {
 
     data class Svc(val name: String, val host: String, val port: Int)
 
-    /** 按名字匹配配对服务（带超时） */
+    /** 按名称匹配配对服务（含超时控制） */
     suspend fun findPairing(ctx: Context, serviceName: String, timeoutMs: Long = 20000): Svc? = withTimeoutOrNull(timeoutMs) {
         withContext(Dispatchers.IO) {
             suspendCancellableCoroutine<Svc?> { cont ->
@@ -33,7 +33,7 @@ object AdbMdns {
                 val stopped = AtomicBoolean(false)
                 lateinit var listener: NsdManager.DiscoveryListener
 
-                // 只停一次发现；stopServiceDiscovery 失败也不抛出
+                // 仅停止一次服务发现；stopServiceDiscovery 失败时亦不抛出异常
                 fun stopDiscovery() {
                     if (stopped.compareAndSet(false, true)) runCatching { nsd.stopServiceDiscovery(listener) }
                 }
@@ -80,12 +80,12 @@ object AdbMdns {
         }
     }
 
-    /** 扫描后的连接端口：用 _adb-tls-connect 服务 */
+    /** 扫描后获取连接端口：使用 _adb-tls-connect 服务 */
     suspend fun findConnect(ctx: Context, timeoutMs: Long = 15000): Svc? = withTimeoutOrNull(timeoutMs) { disco(ctx, "_adb-tls-connect._tcp") }
 
     /**
-     * 收集窗口内发现的全部 _adb-tls-connect 服务（设备端口变化自动找回用）：
-     * 逐个解析后汇总，超时返回已收集到的（可能为空）。
+     * 收集窗口期内发现的全部 _adb-tls-connect 服务（用于在设备端口变化时自动恢复连接）：
+     * 逐个解析后汇总；超时后返回已收集结果（可能为空）。
      */
     suspend fun findConnectAll(ctx: Context, timeoutMs: Long = 8000): List<Svc> = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { cont ->
@@ -129,7 +129,7 @@ object AdbMdns {
                 if (cont.isActive) cont.resume(emptyList())
                 return@suspendCancellableCoroutine
             }
-            // 到时汇总返回（发现监听只停一次）
+            // 到达时限后汇总并返回（服务发现监听仅停止一次）
             Thread {
                 Thread.sleep(timeoutMs)
                 stopDiscovery()

@@ -29,11 +29,11 @@ import javax.net.ssl.X509TrustManager
 import org.conscrypt.Conscrypt
 
 /**
- * Android 11+ 的“无线调试配对”（adb pair）。
+ * Android 11 及以上版本的“无线调试配对”（adb pair）。
  * 流程（与官方 adb pair 一致）：
  *   TLS1.3（客户端证书 = 内置 adbkey）→ 导出 key material("adb-label", 64)
- *   → SPAKE2(密码 = 6位配对码 + 导出密钥) → AES-128-GCM 加密交换 PeerInfo
- *   → 设备把内置公钥写入白名单。
+ *   → SPAKE2（密码 = 6 位配对码 + 导出密钥） → AES-128-GCM 加密交换 PeerInfo
+ *   → 设备将内置公钥写入白名单。
  */
 object WirelessPairing {
 
@@ -48,7 +48,7 @@ object WirelessPairing {
 
     data class Result(val ok: Boolean, val message: String)
 
-    /** 阻塞；在 IO 线程调 */
+    /** 阻塞调用；须在 IO 线程中调用 */
     fun pair(ctx: Context, host: String, pairPort: Int, code: String): Result {
         val code6 = code.trim()
         if (code6.length != 6) return Result(false, L10n.get(R.string.devices_pair_code_must_be_6_digits))

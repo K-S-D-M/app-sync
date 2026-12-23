@@ -13,7 +13,7 @@ class InstallResultReceiver : BroadcastReceiver() {
         val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME) ?: ""
         val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
 
-        // 需要用户在系统弹窗中确认安装：拉起确认界面
+        // 需要用户在系统对话框中确认安装：启动确认界面
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             val confirm = if (android.os.Build.VERSION.SDK_INT >= 33) {
                 intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)

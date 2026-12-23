@@ -7,7 +7,7 @@ import android.os.Build
 import android.util.LruCache
 import com.lh.appsync.ui.AppFilter
 
-/** 扫描本机已安装应用，支持 系统/三方/全部 筛选 */
+/** 扫描本设备已安装应用，支持按系统应用、第三方应用或全部应用筛选 */
 class AppScanner2(private val context: Context) {
 
     private val pm: PackageManager get() = context.packageManager
@@ -72,9 +72,9 @@ class AppScanner2(private val context: Context) {
     }
 
     /**
-     * 本机同包名应用的标签与图标（对比页「仅对方有」项用）：
-     * 本机装了同包名（含系统应用）就取它的图标，本机没有返回 null 保持默认图标。
-     * 不为取图标去拉对方 APK。
+     * 本设备同包名应用的标签与图标（供对比页中仅目标设备已安装的应用使用）：
+     * 本设备已安装同包名应用（含系统应用）时，获取其图标；本设备未安装时返回 null，并保留默认图标。
+     * 不为获取图标而拉回目标设备的 APK。
      */
     fun localLabelAndIcon(packageName: String): Pair<String, android.graphics.drawable.Drawable?>? {
         val info = runCatching { pm.getApplicationInfo(packageName, 0) }.getOrNull() ?: return null

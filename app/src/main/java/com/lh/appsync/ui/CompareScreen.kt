@@ -29,7 +29,7 @@ import com.lh.appsync.data.DeviceCompare
 import com.lh.appsync.data.TargetDevice
 import kotlinx.coroutines.launch
 
-/** 对比页：本机 vs 某台目标设备 */
+/** 对比页：本设备与某一台目标设备的对比 */
 @Composable
 fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
     val items by vm.compareItems.collectAsState()
@@ -41,15 +41,15 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
     val progress by vm.progress.collectAsState()
     val ignoredApps by vm.ignoredApps.collectAsState()
 
-    // 列表滚动状态：一键勾选后把列表滚回顶部，让“被拉到顶部的已勾选项”立刻出现在眼前
+    // 列表滚动状态：批量勾选后将列表滚动至顶部，使已勾选项立即显示在顶部
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    // 搜索关键字：按应用名或包名过滤对比列表（用 rememberSaveable 保存，旋转屏幕不丢）
+    // 搜索关键字：按应用名称或包名过滤对比列表（使用 rememberSaveable 保存，旋转屏幕时不丢失）
     var query by rememberSaveable { mutableStateOf("") }
-    // 去掉首尾空格后的关键字；为空表示不过滤
+    // 去除首尾空格后的关键字；为空时表示不过滤
     val keyword = query.trim()
-    // 搜索命中的列表：顶部汇总仍显示全量统计，芯片和下方列表只作用于命中项
+    // 搜索结果列表：顶部汇总仍显示全部统计，筛选标签与下方列表仅作用于命中项
     val filtered = remember(items, keyword) {
         if (keyword.isEmpty()) {
             items
@@ -60,7 +60,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
         }
     }
 
-    /** 一键勾选某几类差异（只勾当前搜索结果里命中的项，避免选中看不见的应用），然后把列表滚到顶部（勾选项会被排到最前面，见 displayed） */
+    /** 批量勾选某几类差异（仅勾选当前搜索结果中的命中项，避免选中不可见的应用），随后将列表滚动至顶部（已勾选项将排列在最前方，见 displayed） */
     val selectByChip: (Set<DeviceCompare.DiffKind>) -> Unit = { kinds ->
         vm.selectCompareByKinds(filtered, kinds)
         scope.launch { listState.scrollToItem(0) }
@@ -79,12 +79,12 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
         selected.count { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) } }
     }
 
-    // 系统返回键：回到主界面，而不是直接退出 App
+    // 系统返回键：返回主界面，而非直接退出应用
     BackHandler(enabled = true) { onBack() }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
-            // 与首页使用同一种居中顶栏 + 同背景色，避免“对比页像另一个 App”
+            // 与首页使用相同的居中顶栏与背景色，避免对比页呈现为另一应用的界面
             CenterAlignedTopAppBar(
                 title = { Text(stringResource(R.string.compare_title, device.name), fontWeight = FontWeight.SemiBold) },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -125,7 +125,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 }
             }
 
-            // 对比页搜索框：按应用名/包名筛选，应用多的时候不用再逐个翻找
+            // 对比页搜索框：按应用名称或包名筛选，应用数量较多时无需逐个查找
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -150,7 +150,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 )
             }
 
-            // 芯片上的数量基于搜索结果（没搜索时等于全量），所见即所选
+            // 筛选标签上的数量基于搜索结果（未搜索时等于全部数量），显示范围与可选范围一致
             val nNewer = filtered.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER && it.packageName !in ignoredApps }
             val nOnlyLocal = filtered.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL && it.packageName !in ignoredApps }
             val nRemoteNewer = filtered.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER && it.packageName !in ignoredApps }
@@ -193,7 +193,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 }) { Text(stringResource(R.string.common_clear)) }
             }
             if (selected.isNotEmpty()) {
-                // 搜索时部分已勾选项可能被过滤掉，这里区分“总勾选数”和“当前结果里可见的勾选数”
+                // 搜索时部分已勾选项可能被过滤，此处区分“总勾选数”与“当前结果中可见的勾选数”
                 val shownSelected = if (keyword.isEmpty()) selected.size else selected.count { p -> filtered.any { it.packageName == p } }
                 Text(
                     if (keyword.isEmpty()) {
@@ -217,16 +217,16 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 )
             }
 
-            // 在搜索结果内把已勾选的项排到最前面（组内保持原有顺序），配合 animateItem 平滑移动
+            // 在搜索结果内将已勾选项排列至最前方（组内保持原有顺序），并配合 animateItem 实现平滑移动
             val displayed = remember(filtered, selected) {
                 val (picked, rest) = filtered.partition { it.packageName in selected }
                 picked + rest
             }
-            // 关键字变化后滚回顶部，避免停留在旧列表的底部位置
+            // 关键字变化后滚动至顶部，避免停留在旧列表的底部位置
             LaunchedEffect(keyword) { listState.scrollToItem(0) }
 
             LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
-                // 搜索无结果或列表为空时给出提示，而不是一片空白
+                // 搜索无结果或列表为空时显示提示，而非呈现空白页面
                 if (displayed.isEmpty()) {
                     item(key = "__empty__") {
                         Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
@@ -348,7 +348,7 @@ fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boole
     }
 }
 
-/** 连接失败引导（P1）：告诉用户为什么连不上 + 怎么办 */
+/** 连接失败引导：说明无法连接的原因及处理方法 */
 @Composable
 fun ConnectGuideDialog(guide: SyncViewModel.ConnectGuide, onDismiss: () -> Unit) {
     AlertDialog(

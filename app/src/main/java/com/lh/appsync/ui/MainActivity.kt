@@ -76,7 +76,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         }
     }
 
-    // Android 13+ 通知权限：不申请的话“安装失败通知”和同步进度通知都会被系统静默丢弃
+    // Android 13 及以上版本的通知权限：未申请时，“安装失败通知”与同步进度通知均将被系统静默丢弃
     val appCtx = LocalContext.current
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
@@ -89,7 +89,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         }
     }
 
-    // 同步/拉取期间保持主设备屏幕常亮（双保险：前台服务里还有 WakeLock + WiFi 锁）
+    // 同步或拉回期间保持本设备屏幕常亮（前台服务中另有 WakeLock 与 Wi-Fi 锁作为保障）
     val busyForScreen by vm.busy.collectAsState()
     val view = LocalView.current
     DisposableEffect(busyForScreen) {
@@ -111,7 +111,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     Text("${f.appLabel} → ${f.deviceName}", style = MaterialTheme.typography.titleSmall)
                     Text(f.info.detail, style = MaterialTheme.typography.bodySmall)
                     if (f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
-                        // 明确提醒数据会被清空：卸载对方应用 = 该应用在对方手机上的数据全部删除
+                        // 明确提醒用户数据将被清空：卸载目标设备上的应用，将删除该应用在目标设备上的全部数据
                         Text(
                             stringResource(R.string.sync_uninstall_peer_warning),
                             style = MaterialTheme.typography.bodySmall,
@@ -165,8 +165,8 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
         )
     }
 
-    // 兜底：任何全屏子页（日志 / 引导 / 扫码 / 对比）打开时，系统返回键一律回到 App 主页，
-    // 绝不直接退出 Activity 回到桌面。子页自身也注册了 BackHandler，两处幂等。
+    // 统一处理：任一全屏子页面（日志、引导、扫码或对比）打开时，系统返回键均返回应用主页，
+    // 不直接退出 Activity 并返回桌面。子页面自身亦注册了 BackHandler，两处处理保持幂等。
     BackHandler(enabled = showHelp || showLogs || qrScanning || compareDevice != null) {
         when {
             showHelp -> showHelp = false
@@ -242,7 +242,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
             }
         }
     ) { pad ->
-        // 底部 tab 不退出 App：非首页时按系统返回键回到首页
+        // 底部页签不退出应用：不在首页时，按系统返回键返回首页
         BackHandler(enabled = tab != 0) { tab = 0 }
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
@@ -255,7 +255,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
     }
 }
 
-/** 应用原始图标（带圆角容器） */
+/** 应用原始图标（包含圆角容器） */
 @Composable
 fun AppIcon(icon: android.graphics.drawable.Drawable?, size: Int = 44) {
     val bmp: ImageBitmap? = remember(icon) {
@@ -283,4 +283,4 @@ fun AppIcon(icon: android.graphics.drawable.Drawable?, size: Int = 44) {
     }
 }
 
-/** 待同步收件箱：自动对比已启用设备，汇总待更新应用，一键只推更新的 */
+/** 待同步：自动对比已启用设备，汇总待更新应用，并批量推送需要更新的应用 */

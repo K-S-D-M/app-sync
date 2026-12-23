@@ -25,7 +25,7 @@ import com.lh.appsync.agent.AgentApiConfig
 import com.lh.appsync.agent.AgentApiService
 import com.lh.appsync.data.L10n
 
-/** 设置页「Agent 外部接口」管理区：开关、地址、Bearer token 查看/复制/重置、端口设置 */
+/** 设置页“Agent 外部接口”管理区域：开关、地址、Bearer token 的查看、复制与重置，以及端口设置 */
 @Composable
 fun AgentApiSection() {
     val ctx = LocalContext.current
