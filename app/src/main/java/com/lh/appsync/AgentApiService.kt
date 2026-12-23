@@ -39,6 +39,16 @@ class AgentApiService : Service() {
         fun stop(ctx: Context) {
             runCatching { ctx.stopService(Intent(ctx, AgentApiService::class.java)) }
         }
+
+        /** 重启服务（改端口/重置配置后生效）：延迟一点，让当前 HTTP 响应先发出去 */
+        fun restart(ctx: Context) {
+            Thread {
+                try { Thread.sleep(300) } catch (_: InterruptedException) { return@Thread }
+                stop(ctx)
+                try { Thread.sleep(200) } catch (_: InterruptedException) { return@Thread }
+                start(ctx)
+            }.start()
+        }
     }
 
     private var httpServer: AgentHttpServer? = null

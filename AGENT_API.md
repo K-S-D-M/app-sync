@@ -158,11 +158,29 @@ curl -H "$AUTH" -X POST "$HOST/stop"
 
 ---
 
-## 3. 文档索引
+## 3. 手机本地 CLI（`cli/appsync`）
+
+如果 Agent 在**手机本地终端**（Termux 等）运行，可直接使用 `appsync` 命令，无需自己拼 HTTP 请求：
+
+```sh
+pkg install -y curl
+cp cli/appsync "$PREFIX/bin/" && chmod +x "$PREFIX/bin/appsync"
+appsync sync          # 同步全部应用
+appsync settings set theme=DARK
+appsync scan          # 扫描并验证可用设备
+```
+
+本机回环（`127.0.0.1`）免 token，命令覆盖扫描/连接/设备增删改/同步/停止/设置/日志/历史/服务控制全部操作，返回 JSON。完整命令表与「意图 → 命令」映射见 **`CLI.md`**。
+
+---
+
+## 4. 文档索引
 
 | 文件 | 内容 |
 |---|---|
 | `README.md` | 项目简介、功能、构建、目录结构（中英双语） |
 | `AGENT_API.md` | 本文档：功能汇总 + Agent 外部接口完整说明 |
+| `CLI.md` | 手机本地 `appsync` CLI 说明，供外部 Agent 直接调用命令 |
+| `cli/appsync` | CLI 脚本本体（POSIX sh + curl，零依赖） |
 | 应用内「使用引导」 | 面向普通用户的图文操作说明（HelpScreen） |
 | `app/src/main/java/com/lh/appsync/` | 全部源码，关键文件见 README 目录结构 |

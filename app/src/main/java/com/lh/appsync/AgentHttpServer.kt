@@ -111,10 +111,11 @@ class AgentHttpServer(
                 String(buf, 0, read)
             } else ""
 
-            // 鉴权：Authorization: Bearer <token> 或 ?token=<token>
+            // 鉴权：本机回环（手机本地 CLI）免 token；局域网调用需 Authorization: Bearer <token> 或 ?token=<token>
+            val isLoopback = sock.inetAddress?.isLoopbackAddress == true
             val auth = headers["authorization"] ?: ""
             val bearer = auth.removePrefix("Bearer ").removePrefix("bearer ").trim()
-            val tokenOk = bearer == token || query["token"] == token
+            val tokenOk = isLoopback || bearer == token || query["token"] == token
             if (!tokenOk) {
                 AppLogger.w("AgentApi", "鉴权失败：$method $path")
                 writeResponse(sock, 401, JSONObject().put("ok", false).put("error", "unauthorized: 需要 Bearer token"))
@@ -153,7 +154,8 @@ class AgentHttpServer(
                 p == "/devices" && method == "GET" -> 200 to JSONObject()
                     .put("ok", true).put("devices", deviceArray(store.loadDevices()))
 
-                p == "/devices" && method == "POST" -> {
+                p == "/devices" && method == "POST" &&
+                    body.optString("action", "").lowercase() !in setOf("delete", "update") -> {
                     val host = body.optString("host", "").trim()
                     val port = body.optInt("port", 5555)
                     val name = body.optString("name", "").trim().ifBlank { "设备 $host" }
@@ -274,6 +276,138 @@ class AgentHttpServer(
                                 .put("message", r.message))
                         }
                     })
+                }
+
+                // ---- 设置与配置管理（CLI 覆盖所有操作）----
+                p == "/settings" && method == "GET" -> 200 to JSONObject()
+                    .put("ok", true)
+                    .put("theme", store.loadThemeMode().name)
+                    .put("agentEnabled", AgentApiConfig.enabled(app))
+                    .put("agentPort", AgentApiConfig.port(app))
+                    .put("agentToken", token)
+                    .put("localIp", AgentApiConfig.localIp(app) ?: "")
+                    .put("serviceRunning", AgentApiService.running)
+
+                p == "/settings" && method == "POST" -> {
+                    val changes = mutableListOf<String>()
+                    var needRestart = false
+                    var err: String? = null
+                    val theme = body.optString("theme", "").trim().uppercase()
+                    if (theme.isNotEmpty()) {
+                        val mode = runCatching { ThemeMode.valueOf(theme) }.getOrNull()
+                        if (mode == null) err = "theme 只能是 SYSTEM / LIGHT / DARK"
+                        else {
+                            store.saveThemeMode(mode)
+                            changes.add("theme=$theme")
+                        }
+                    }
+                    val portOpt = body.optString("port", "").trim()
+                    if (err == null && portOpt.isNotEmpty()) {
+                        val np = portOpt.toIntOrNull()
+                        if (np == null || np !in 1024..65535) err = "port 需为 1024-65535"
+                        else if (np != AgentApiConfig.port(app)) {
+                            AgentApiConfig.setPort(app, np)
+                            needRestart = true
+                            changes.add("port=$np")
+                        }
+                    }
+                    val enableOpt = body.optString("agentEnabled", "").trim().lowercase()
+                    if (err == null) when (enableOpt) {
+                        "true", "1", "on" -> {
+                            AgentApiConfig.setEnabled(app, true)
+                            AgentApiService.start(app)
+                            changes.add("agentEnabled=true")
+                        }
+                        "false", "0", "off" -> {
+                            AgentApiConfig.setEnabled(app, false)
+                            AgentApiService.stop(app)
+                            changes.add("agentEnabled=false")
+                        }
+                    }
+                    if (err == null && body.optBoolean("rotateToken", false)) {
+                        AgentApiConfig.rotateToken(app)
+                        changes.add("token=rotated")
+                        needRestart = true
+                    }
+                    if (err != null) 400 to JSONObject().put("ok", false).put("error", err)
+                    else {
+                        AppLogger.i("AgentApi", "设置变更：${changes.joinToString(", ").ifEmpty { "无" }}")
+                        val res = JSONObject().put("ok", true)
+                            .put("changed", changes)
+                            .put("theme", store.loadThemeMode().name)
+                            .put("agentPort", AgentApiConfig.port(app))
+                            .put("agentEnabled", AgentApiConfig.enabled(app))
+                        if (needRestart) {
+                            AgentApiService.restart(app)
+                            res.put("restarting", true)
+                        }
+                        200 to res
+                    }
+                }
+
+                // 删除设备：DELETE /devices?id=xxx 或 POST /devices {"action":"delete","id":"xxx"}
+                (p == "/devices" && method == "DELETE") ||
+                    (p == "/devices" && method == "POST" && body.optString("action", "").lowercase() == "delete") -> {
+                    val id = body.optString("id", "").ifBlank { query["id"] ?: "" }
+                    val list = store.loadDevices().toMutableList()
+                    val before = list.size
+                    list.removeAll { it.id == id }
+                    if (list.size == before) 404 to JSONObject().put("ok", false).put("error", "设备不存在：$id")
+                    else {
+                        store.saveDevices(list)
+                        AppLogger.i("AgentApi", "删除设备 $id")
+                        200 to JSONObject().put("ok", true).put("devices", deviceArray(list))
+                    }
+                }
+
+                // 更新设备：PUT /devices 或 POST /devices {"action":"update", ...}（按 id 改 name/host/port/enabled）
+                (p == "/devices" && method == "PUT") ||
+                    (p == "/devices" && method == "POST" && body.optString("action", "").lowercase() == "update") -> {
+                    val id = body.optString("id", "")
+                    val list = store.loadDevices().toMutableList()
+                    val idx = list.indexOfFirst { it.id == id }
+                    if (idx < 0) 404 to JSONObject().put("ok", false).put("error", "设备不存在：$id")
+                    else {
+                        val old = list[idx]
+                        val updated = old.copy(
+                            name = body.optString("name", old.name).ifBlank { old.name },
+                            host = body.optString("host", old.host).ifBlank { old.host },
+                            port = body.optInt("port", old.port).takeIf { it in 1..65535 } ?: old.port,
+                            enabled = if (body.has("enabled")) body.optBoolean("enabled") else old.enabled,
+                        )
+                        list[idx] = updated
+                        store.saveDevices(list)
+                        AppLogger.i("AgentApi", "更新设备 ${updated.name} ${updated.host}:${updated.port} enabled=${updated.enabled}")
+                        200 to JSONObject().put("ok", true).put("device", JSONObject()
+                            .put("id", updated.id).put("name", updated.name).put("host", updated.host)
+                            .put("port", updated.port).put("enabled", updated.enabled))
+                    }
+                }
+
+                // 清空日志 / 历史
+                p == "/logs" && method == "DELETE" -> {
+                    AppLogger.clear()
+                    200 to JSONObject().put("ok", true).put("message", "日志已清空")
+                }
+                p == "/history" && method == "DELETE" -> {
+                    store.clearHistory()
+                    AppLogger.i("AgentApi", "清空同步历史")
+                    200 to JSONObject().put("ok", true).put("message", "历史已清空")
+                }
+
+                // 服务自身控制（CLI）：{"action":"stop"|"restart"}
+                p == "/service" && method == "POST" -> when (body.optString("action", "").lowercase()) {
+                    "stop" -> {
+                        AgentApiConfig.setEnabled(app, false)
+                        AppLogger.i("AgentApi", "CLI 请求停止服务")
+                        Thread { try { Thread.sleep(200) } catch (_: InterruptedException) {}; AgentApiService.stop(app) }.start()
+                        200 to JSONObject().put("ok", true).put("message", "服务将停止")
+                    }
+                    "restart" -> {
+                        AgentApiService.restart(app)
+                        200 to JSONObject().put("ok", true).put("message", "服务将重启")
+                    }
+                    else -> 400 to JSONObject().put("ok", false).put("error", "action 只能是 stop / restart")
                 }
 
                 else -> 404 to JSONObject().put("ok", false).put("error", "not found: $method $p")

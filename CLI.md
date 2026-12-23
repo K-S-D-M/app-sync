@@ -1,0 +1,104 @@
+# AppSync CLI — 外部 Agent 调用说明
+
+> 本文件供**外部 Agent**阅读：按下面的方式，在手机本地通过命令行调用 AppSync 的全部能力（同步应用、扫描连接设备、管理设备、更改设置、查看日志/历史等）。
+
+## 1. 这是什么
+
+`appsync` 是一个运行在**手机本地终端**（Termux 等）的命令行工具，通过 `127.0.0.1:1145` 调用 AppSync App 的后台服务。所有命令返回 JSON，便于 Agent 解析。
+
+- **本机回环免鉴权**：在手机本地执行 `appsync ...` 无需 token，开箱即用。
+- **前置条件**：App 设置页 →「Agent 外部接口」已开启（默认端口 1145）。若改过端口，用 `APPSYNC_PORT=新端口 appsync ...` 或 `export APPSYNC_PORT=新端口`。
+
+## 2. 安装
+
+在 Termux 中：
+
+```sh
+pkg install -y curl
+cp cli/appsync "$PREFIX/bin/appsync"
+chmod +x "$PREFIX/bin/appsync"
+appsync help
+```
+
+之后任意目录直接敲 `appsync <命令>`。
+
+## 3. Agent 调用约定
+
+- 每条命令形如 `appsync <命令> [参数]`，stdout 输出一行 JSON（`"ok":true` 表示成功）。
+- 环境变量：`APPSYNC_HOST`（默认 `127.0.0.1`）、`APPSYNC_PORT`（默认 `1145`）、`APPSYNC_TOKEN`（本机可省略）。
+- 若输出含 `"错误：连不上 AppSync 服务"`，说明服务未开启或端口不符。
+- 同步类命令耗时可能较长（逐台安装），脚本已把超时放宽到 600 秒。
+
+## 4. 命令速查（Agent 可直接照抄）
+
+### 状态与帮助
+| 命令 | 作用 |
+|---|---|
+| `appsync status` | 服务状态、设备数、应用数、本机 IP |
+| `appsync health` | 健康检查 |
+| `appsync help` | 完整帮助 |
+
+### 扫描与连接
+| 命令 | 作用 |
+|---|---|
+| `appsync scan [端口串]` | 扫描局域网并逐个验证 ADB 可用性；默认 `5555`，可 `5555,5000-5010` |
+| `appsync connect <IP> [端口]` | 测试与目标设备 ADB 连接 |
+
+### 设备管理
+| 命令 | 作用 |
+|---|---|
+| `appsync devices` | 列出已添加设备（含 `id`） |
+| `appsync devices add <IP> [端口] [名称]` | 添加设备 |
+| `appsync devices update <ID> [name=.. host=.. port=.. enabled=true\|false]` | 修改设备 |
+| `appsync devices enable <ID>` / `appsync devices disable <ID>` | 启用 / 停用设备 |
+| `appsync devices delete <ID>` | 删除设备 |
+
+### 应用与同步
+| 命令 | 作用 |
+|---|---|
+| `appsync apps [third_party\|system\|all]` | 列出本机应用（含 `packageName`） |
+| `appsync sync` | 同步全部第三方应用到全部已启用设备 |
+| `appsync sync packages=a.b,c.d deviceIds=ID1,ID2` | 只推送指定应用到指定设备 |
+| `appsync sync filter=all` | 含系统应用一起同步 |
+| `appsync command sync_apps` | 语义命令，等价于 `sync`，便于自然语言意图对接 |
+| `appsync stop` | 请求停止当前同步 |
+
+### 日志与历史
+| 命令 | 作用 |
+|---|---|
+| `appsync logs [条数]` | 查看运行日志（默认 100） |
+| `appsync logs clear` | 清空日志 |
+| `appsync history [条数]` | 查看同步历史（默认 100） |
+| `appsync history clear` | 清空历史 |
+
+### 设置与服务
+| 命令 | 作用 |
+|---|---|
+| `appsync settings` | 查看当前设置（主题、端口、服务开关、token、本机 IP） |
+| `appsync settings set theme=SYSTEM\|LIGHT\|DARK` | 更改主题 |
+| `appsync settings set port=1146` | 更改服务端口（自动重启服务） |
+| `appsync settings set agentEnabled=true\|false` | 开启 / 关闭后台服务 |
+| `appsync settings set rotateToken=true` | 重置鉴权 token（自动重启服务） |
+| `appsync service restart` / `appsync service stop` | 重启 / 停止后台服务 |
+
+## 5. 典型 Agent 意图 → 命令映射
+
+| 用户/Agent 意图 | 执行命令 |
+|---|---|
+| 「把手机应用同步到其它设备」 | `appsync sync` |
+| 「看看哪些设备能用」 | `appsync scan` |
+| 「把对方手机加进来」 | `appsync devices add <对方IP>` |
+| 「只发某一个应用」 | `appsync sync packages=<包名>` |
+| 「改成深色模式」 | `appsync settings set theme=DARK` |
+| 「同步失败了，查下原因」 | `appsync logs 50` / `appsync history 50` |
+| 「停止同步」 | `appsync stop` |
+
+## 6. 底层 HTTP 接口（进阶）
+
+CLI 是 HTTP 接口的封装；如 Agent 不走 shell，也可直接调用本机 `http://127.0.0.1:1145`：
+
+- `GET /status` `/health` `/settings` `/devices` `/apps` `/scan` `/logs` `/history`
+- `POST /devices`（新增，或 `action=update|delete` 改删）、`POST /connect` `POST /sync` `POST /command` `POST /stop` `POST /settings` `POST /service`
+- `DELETE /logs` `DELETE /history` `DELETE /devices?id=...`
+
+完整字段与局域网（非本机）Bearer token 鉴权见 `AGENT_API.md`。

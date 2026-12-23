@@ -99,4 +99,8 @@ class DeviceStore(private val context: Context) {
         }
         context.dataStore.edit { it[KEY_HISTORY] = arr.toString() }
     }
+
+    suspend fun clearHistory() {
+        context.dataStore.edit { it[KEY_HISTORY] = "[]" }
+    }
 }
