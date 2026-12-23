@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import com.lh.appsync.data.Context
 
 /** 接收 LocalInstaller 提交的 PackageInstaller 会话结果 */
 class InstallResultReceiver : BroadcastReceiver() {

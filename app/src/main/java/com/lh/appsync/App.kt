@@ -1,6 +1,7 @@
 package com.lh.appsync
 
 import android.app.Application
+import com.lh.appsync.data.AppLogger
 
 class App : Application() {
     override fun onCreate() {

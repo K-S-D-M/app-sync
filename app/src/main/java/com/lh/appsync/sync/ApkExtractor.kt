@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.StatFs
 import com.lh.appsync.R
-import com.lh.appsync.data.Context
 import com.lh.appsync.data.L10n
 import java.io.File
 import java.io.FileInputStream

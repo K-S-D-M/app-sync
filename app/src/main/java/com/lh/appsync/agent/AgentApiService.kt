@@ -14,7 +14,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.lh.appsync.R
 import com.lh.appsync.data.AppLogger
-import com.lh.appsync.data.Context
 import com.lh.appsync.data.L10n
 import com.lh.appsync.ui.MainActivity
 

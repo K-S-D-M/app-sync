@@ -1,7 +1,6 @@
 package com.lh.appsync.adb
 
 import android.content.Context
-import com.lh.appsync.data.Context
 import dadb.AdbKeyPair
 import java.io.File
 import java.security.KeyFactory

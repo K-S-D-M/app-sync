@@ -23,7 +23,6 @@ import androidx.core.content.ContextCompat
 import com.lh.appsync.R
 import com.lh.appsync.agent.AgentApiConfig
 import com.lh.appsync.agent.AgentApiService
-import com.lh.appsync.data.Context
 import com.lh.appsync.data.L10n
 
 /** 设置页「Agent 外部接口」管理区：开关、地址、Bearer token 查看/复制/重置、端口设置 */

@@ -2,7 +2,6 @@ package com.lh.appsync.agent
 
 import android.content.Context
 import com.lh.appsync.adb.LanScanner
-import com.lh.appsync.data.Context
 import java.security.SecureRandom
 import java.util.Locale
 

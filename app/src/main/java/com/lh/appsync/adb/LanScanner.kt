@@ -5,7 +5,6 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
-import com.lh.appsync.data.Context
 import com.lh.appsync.sync.Subnet
 import java.net.Inet4Address
 import java.net.InetAddress

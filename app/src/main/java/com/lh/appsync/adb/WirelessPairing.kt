@@ -3,7 +3,6 @@ package com.lh.appsync.adb
 import android.content.Context
 import android.util.Base64
 import com.lh.appsync.R
-import com.lh.appsync.data.Context
 import com.lh.appsync.data.L10n
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
