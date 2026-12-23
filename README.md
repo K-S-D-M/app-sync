@@ -33,7 +33,7 @@
   **已勾选的项自动排到列表顶部并滚回顶部**；
   可推送、可反向拉回（从对方 `pm path` 拉取 APK，再交给系统安装器确认安装）。
 - **历史页**：每次推送 / 拉回的结果与中文失败原因，最多保留 500 条。
-- **设置**：跟随系统 / 浅色 / 深色主题；使用引导页。
+- **设置**：跟随系统 / 浅色 / 深色主题；使用引导页；诊断（运行日志查看/筛选/导出）；**Agent 外部接口**（局域网 HTTP 服务，供外部 AI Agent 调用同步能力，详见 [AGENT_API.md](AGENT_API.md)）。
 - **同步保活**：同步/拉取期间启动前台服务（通知栏显示进度）+ WakeLock + WiFi 锁，
   并保持主设备屏幕常亮，切后台或息屏不会把安装打断。
 
@@ -111,9 +111,16 @@ app/src/main/java/com/lh/appsync/
   DeviceCompare.kt      版本差异计算
   InstallFailures.kt    ADB/pm 报错 -> 中文原因
   DeviceStore.kt        DataStore 持久化（设备/历史/主题）
+  AppLogger.kt          运行日志（内存环形缓冲 + 落盘，可导出/清空）
+  LogScreen.kt          运行日志查看页（级别筛选/清空/分享）
+  AgentApiConfig.kt     Agent 接口配置（开关/端口/Bearer token）
+  AgentHttpServer.kt    纯 JDK ServerSocket 的局域网 HTTP 服务
+  AgentApiService.kt    Agent 接口后台前台服务（保活）
+  AgentApiSection.kt    设置页 Agent 接口管理区
   Models.kt / Theme.kt / AppFilter.kt / ConflictRegistry.kt /
   InstallResultBus.kt / InstallResultReceiver.kt / SystemNotifier.kt / App.kt
 app/src/test/java/com/lh/appsync/LogicTests.kt   纯 JVM 单元测试
+AGENT_API.md          功能汇总 + Agent 外部接口文档
 ```
 
 ### 现成轮子
