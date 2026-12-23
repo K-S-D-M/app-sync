@@ -35,7 +35,7 @@
   **已勾选的项自动排到列表顶部并滚回顶部**；
   可推送、可反向拉回（从对方 `pm path` 拉取 APK，再交给系统安装器确认安装）。
 - **历史页**：每次推送 / 拉回的结果与中文失败原因，最多保留 500 条。
-- **设置**：跟随系统 / 浅色 / 深色主题；使用引导页；诊断（运行日志查看/筛选/导出）；**Agent 外部接口**（局域网 HTTP 服务，供外部 AI Agent 调用同步能力，详见 [AGENT_API.md](AGENT_API.md)）；**手机本地 CLI**（`cli/appsync`，Termux 中命令行实现全部操作，见 [CLI.md](CLI.md)）；**关于**（项目主页 https://github.com/K-S-D-M/app-sync 与「检查更新」，联网对比 GitHub Releases 最新版本并提示前往下载）。
+- **设置**：跟随系统 / 浅色 / 深色主题；使用引导页；诊断（运行日志查看/筛选/导出）；**Agent 外部接口**（局域网 HTTP 服务，供外部 AI Agent 调用同步能力，详见 [AGENT_API.md](AGENT_API.md)）；**手机本地 CLI**（`cli/appsync`，Termux 中命令行实现全部操作，见 [CLI.md](CLI.md)）；**关于**（项目主页 https://github.com/K-S-D-M/app-sync 与「检查更新」，联网对比 GitHub Releases 最新版本，发现新版本可直接在 App 内下载安装或前往发布页手动下载；检查与下载均支持 GitHub 直连 + 国内镜像自动回退）。
 - **同步保活**：同步/拉取期间启动前台服务（通知栏显示进度）+ WakeLock + WiFi 锁，
   并保持主设备屏幕常亮，切后台或息屏不会把安装打断。
 
@@ -85,7 +85,7 @@
     缺省时不会静默回退 debug 签名，而是直接报错提示。
 - minSdk 26 / targetSdk 35 / JVM 17；release 开启 R8 + 资源压缩，仅打包 `arm64-v8a` ABI（约 4.2 MB）。
 - 需要权限：相机（扫配对码）、通知（Android 13+ 进度/失败提醒）、前台服务（dataSync）、
-  WakeLock；网络权限仅用于局域网。不再申请定位权限。
+  WakeLock、安装未知应用（应用内检查更新）；局域网扫描与同步不依赖公网，仅检查更新访问 GitHub Releases。不再申请定位权限。
 
 ### 维护约定（文档与 CLI 同步）
 
@@ -126,6 +126,7 @@ app/src/main/java/com/lh/appsync/
   AgentHttpServer.kt    纯 JDK ServerSocket 的局域网 HTTP 服务
   AgentApiService.kt    Agent 接口后台前台服务（保活）
   AgentApiSection.kt    设置页 Agent 接口管理区
+  AppUpdate.kt          项目主页、检查更新（GitHub 直连 + 镜像回退）与应用内下载安装
   Models.kt / Theme.kt / AppFilter.kt / ConflictRegistry.kt /
   InstallResultBus.kt / InstallResultReceiver.kt / SystemNotifier.kt / App.kt
 app/src/test/java/com/lh/appsync/LogicTests.kt   纯 JVM 单元测试
@@ -177,7 +178,8 @@ local network — no account, no cloud, no third-party server.
 - History (max 500), runtime logs (filter / clear / export), theme settings, and an
   on-device Agent HTTP API + local `appsync` CLI covering every operation (see `AGENT_API.md`, `CLI.md`).
 - About section: project homepage (https://github.com/K-S-D-M/app-sync) and "Check for
-  updates" against GitHub Releases with a download prompt.
+  updates" against GitHub Releases; when a newer version exists, download and install
+  directly in-app (or open the release page), with automatic GitHub + China mirror fallback.
 - Signature-conflict reinstall dialog auto-skips after 30s if not confirmed (keeps the
   target's existing app untouched).
 

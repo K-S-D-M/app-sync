@@ -1006,10 +1006,34 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<AppUpdate.CheckResult?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableIntStateOf(0) }
 
     fun openUrl(url: String) {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             .onFailure { vm.toastValue("无法打开浏览器，请手动访问：$url") }
+    }
+
+    fun downloadAndInstall(release: AppUpdate.Release) {
+        if (downloading) return
+        downloading = true
+        downloadProgress = 0
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                AppUpdate.downloadApk(release.downloadUrl) { p -> downloadProgress = p }
+            }
+            downloading = false
+            when (r) {
+                is AppUpdate.DownloadResult.Ready -> {
+                    if (!AppUpdate.installApk(ctx, r.file)) {
+                        vm.toastValue("请允许「安装未知应用」后再次点检查更新")
+                    }
+                }
+                is AppUpdate.DownloadResult.Failed -> {
+                    vm.toastValue("下载失败：${r.message}，可改用「打开发布页」手动下载")
+                }
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -1152,7 +1176,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
     val upd = updateResult
     if (upd != null) {
         AlertDialog(
-            onDismissRequest = { updateResult = null },
+            onDismissRequest = { if (!downloading) updateResult = null },
             title = {
                 Text(
                     when (upd) {
@@ -1165,7 +1189,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
             text = {
                 when (upd) {
                     is AppUpdate.CheckResult.Update -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("当前 v${BuildConfig.VERSION_NAME} → 新版本 v${upd.release.version}，可前往项目发布页下载安装。")
+                        Text("当前 v${BuildConfig.VERSION_NAME} → 新版本 v${upd.release.version}，可直接下载安装，或前往发布页手动下载。")
                         if (upd.release.notes.isNotBlank()) {
                             Text(
                                 "更新说明：\n" + upd.release.notes.take(500),
@@ -1175,6 +1199,11 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        if (downloading) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("正在下载 $downloadProgress%…", style = MaterialTheme.typography.bodySmall)
+                            LinearProgressIndicator(progress = { downloadProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                        }
                     }
                     is AppUpdate.CheckResult.UpToDate -> Text("当前 v${BuildConfig.VERSION_NAME} 已是最新版本。")
                     is AppUpdate.CheckResult.Error -> Text("${upd.message}\n请检查网络后重试，或前往项目主页查看发布记录。")
@@ -1183,17 +1212,20 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (upd is AppUpdate.CheckResult.Update) {
-                        TextButton(onClick = {
+                        TextButton(enabled = !downloading, onClick = { downloadAndInstall(upd.release) }) {
+                            Text(if (downloading) "下载中…" else "直接下载安装")
+                        }
+                        TextButton(enabled = !downloading, onClick = {
                             updateResult = null
                             openUrl(upd.release.url)
-                        }) { Text("前往下载") }
+                        }) { Text("打开发布页") }
                     } else {
                         TextButton(onClick = {
                             updateResult = null
                             openUrl(AppUpdate.RELEASES_URL)
                         }) { Text("打开发布页") }
                     }
-                    TextButton(onClick = { updateResult = null }) { Text("关闭") }
+                    TextButton(enabled = !downloading, onClick = { updateResult = null }) { Text("关闭") }
                 }
             },
         )
