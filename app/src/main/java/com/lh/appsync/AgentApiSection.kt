@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,7 @@ fun AgentApiSection() {
     val clipboard = remember { ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
     fun copy(text: String, label: String) {
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-        toast("已复制$label")
+        toast(L10n.get(R.string.agent_section_copied, label))
     }
 
     Card(
@@ -62,15 +63,15 @@ fun AgentApiSection() {
                 Icon(Icons.Default.Cloud, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Agent 外部接口", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("局域网 HTTP 服务，供外部 Agent 调用同步能力", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.agent_section_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.agent_section_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(
                     checked = running,
                     onCheckedChange = { on ->
                         if (on) {
                             val p = portText.toIntOrNull()?.coerceIn(1024, 65535)
-                            if (p == null) { toast("端口需为 1024-65535 的数字"); return@Switch }
+                            if (p == null) { toast(L10n.get(R.string.agent_section_port_invalid)); return@Switch }
                             AgentApiConfig.setPort(ctx, p)
                             AgentApiConfig.setEnabled(ctx, true)
                             AgentApiService.start(ctx)
@@ -83,20 +84,20 @@ fun AgentApiSection() {
             }
 
             if (running) {
-                val addr = "http://${ip ?: "<本机IP>"}:${AgentApiConfig.port(ctx)}"
-                Text("访问地址（同一 WiFi / 热点）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                val addr = "http://${ip ?: stringResource(R.string.agent_section_local_ip_placeholder)}:${AgentApiConfig.port(ctx)}"
+                Text(stringResource(R.string.agent_section_address_heading), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(addr, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { copy(addr, "访问地址") }) { Icon(Icons.Default.ContentCopy, "复制地址", Modifier.size(18.dp)) }
+                    IconButton(onClick = { copy(addr, L10n.get(R.string.agent_section_address_label)) }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.agent_section_copy_address), Modifier.size(18.dp)) }
                 }
-                Text("Bearer Token（调用接口时必需）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.agent_section_token_heading), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(token, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { copy(token, "Token") }) { Icon(Icons.Default.ContentCopy, "复制 Token", Modifier.size(18.dp)) }
-                    IconButton(onClick = { confirmReset = true }) { Icon(Icons.Default.Refresh, "重置 Token", Modifier.size(18.dp)) }
+                    IconButton(onClick = { copy(token, "Token") }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.agent_section_copy_token), Modifier.size(18.dp)) }
+                    IconButton(onClick = { confirmReset = true }) { Icon(Icons.Default.Refresh, stringResource(R.string.agent_section_reset_token_desc), Modifier.size(18.dp)) }
                 }
                 Text(
-                    "例：curl -H \"Authorization: Bearer $token\" -X POST $addr/command -H \"Content-Type: application/json\" -d '{\"action\":\"sync_apps\",\"confirmAll\":true}'",
+                    stringResource(R.string.agent_section_curl_example, token, addr),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -105,14 +106,14 @@ fun AgentApiSection() {
             OutlinedTextField(
                 value = portText,
                 onValueChange = { portText = it },
-                label = { Text("监听端口（默认 1145）") },
+                label = { Text(stringResource(R.string.agent_section_port_label)) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !running,
             )
             Text(
-                "开启后同一局域网内的 Agent 可调用扫描/连接/同步/日志等接口；所有调用（含本机 CLI）都必须带 token，CLI 请把 token 存到 ~/.appsync_token（chmod 600）。重置后旧 token 立即失效。详见项目 AGENT_API.md。",
+                stringResource(R.string.agent_section_description),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -122,17 +123,17 @@ fun AgentApiSection() {
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("重置 Bearer Token") },
-            text = { Text("重置后旧 token 立即失效，需要用新 token 调用接口。确定继续？") },
+            title = { Text(stringResource(R.string.agent_section_reset_title)) },
+            text = { Text(stringResource(R.string.agent_section_reset_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     token = AgentApiConfig.rotateToken(ctx)
                     if (running) { AgentApiService.stop(ctx); AgentApiService.start(ctx) }
                     confirmReset = false
-                    toast("Token 已重置")
-                }) { Text("重置", color = MaterialTheme.colorScheme.error) }
+                    toast(L10n.get(R.string.agent_section_token_reset))
+                }) { Text(stringResource(R.string.agent_section_reset), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.agent_section_cancel)) } },
         )
     }
 }

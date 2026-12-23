@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,7 +82,7 @@ fun DevicesTab(vm: SyncViewModel) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item {
             Spacer(Modifier.height(8.dp))
-            Text("已添加设备", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.devices_added_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
 
         if (devices.isEmpty()) {
@@ -93,8 +94,8 @@ fun DevicesTab(vm: SyncViewModel) {
                     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.DevicesOther, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(6.dp))
-                        Text("还没有目标设备", style = MaterialTheme.typography.titleSmall)
-                        Text("先扫描局域网，或手动添加 IP:5555", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.devices_empty_title), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.devices_empty_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -118,7 +119,7 @@ fun DevicesTab(vm: SyncViewModel) {
                                     val extra = if (d.marketName.isNotBlank() && d.model.isNotBlank() && d.marketName != d.model)
                                         "（${d.model}）" else ""
                                     "$title$extra · Android ${d.androidVersion} · ${d.host}:${d.port}"
-                                } else "${d.host}:${d.port}（未测试）",
+                                } else stringResource(R.string.devices_host_port_untested, d.host, d.port),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -126,10 +127,10 @@ fun DevicesTab(vm: SyncViewModel) {
                         IconButton(onClick = {
                             editDevice = d; editName = d.name; editHost = d.host; editPort = d.port.toString()
                         }) {
-                            Icon(Icons.Default.Edit, "编辑名称/IP", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Default.Edit, stringResource(R.string.devices_cd_edit), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { vm.removeDevice(d.id) }) {
-                            Icon(Icons.Default.DeleteOutline, "删除", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Default.DeleteOutline, stringResource(R.string.devices_cd_delete), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,13 +139,13 @@ fun DevicesTab(vm: SyncViewModel) {
                             enabled = !busy,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
-                        ) { Text("测试连接") }
+                        ) { Text(stringResource(R.string.devices_test_connection)) }
                         Button(
                             onClick = { vm.openCompare(d) },
                             enabled = !busy,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
-                        ) { Text("对比应用") }
+                        ) { Text(stringResource(R.string.devices_compare_apps)) }
                     }
                 }
             }
@@ -163,23 +164,23 @@ fun DevicesTab(vm: SyncViewModel) {
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     when {
-                        info == null -> Text("正在检测当前网络…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        info == null -> Text(stringResource(R.string.devices_net_checking), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         info.vpnActive -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("检测到虚拟网卡（VPN / 代理 TUN）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                                Text(stringResource(R.string.devices_vpn_detected_tun), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                             }
                             Text(
-                                "当前活跃网络是代理的虚拟网卡" + (info.activeIp?.let { "（$it）" } ?: "") +
-                                    "，直接扫描会得到 198.18.x.x 之类的假地址。推荐先关闭代理 App 的 TUN / VPN 模式再扫描。",
+                                if (info.activeIp != null) stringResource(R.string.devices_vpn_active_with_ip, info.activeIp.orEmpty())
+                                else stringResource(R.string.devices_vpn_active_no_ip),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (info.wifiIp != null) {
                                 Text(
-                                    "已找到 WiFi 真实网卡：本机 ${info.wifiIp}" +
-                                        (info.gateway?.let { " · 网关（对方热点手机）$it" } ?: ""),
+                                    if (info.gateway != null) stringResource(R.string.devices_wifi_adapter_with_gateway, info.wifiIp.orEmpty(), info.gateway.orEmpty())
+                                    else stringResource(R.string.devices_wifi_adapter_no_gateway, info.wifiIp.orEmpty()),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -189,16 +190,16 @@ fun DevicesTab(vm: SyncViewModel) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Wifi, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("已连接 WiFi / 热点", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.devices_wifi_connected), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             }
                             Text(
-                                "本机 IP ${info.wifiIp} · 对方热点手机（网关）IP：${info.gateway ?: "未读取到"}",
+                                stringResource(R.string.devices_local_gateway_ip, info.wifiIp.orEmpty(), info.gateway ?: stringResource(R.string.devices_gateway_not_read)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                if (info.gateway != null) "连的是对方手机热点时，网关地址就是对方手机的 IP，可直接点下面「把网关添加为设备」。"
-                                else "没读到网关地址时：到 设置 → WLAN → 点当前热点 → 查看详情里的「网关」，再手动添加设备。",
+                                if (info.gateway != null) stringResource(R.string.devices_gateway_hint_has)
+                                else stringResource(R.string.devices_gateway_hint_none),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -207,9 +208,9 @@ fun DevicesTab(vm: SyncViewModel) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.WifiOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("未连接 WiFi / 热点", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.devices_wifi_not_connected), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             }
-                            Text("当前是移动数据或其他网络，扫不到局域网设备。请先连接对方手机的热点。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.devices_no_wifi_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,11 +219,11 @@ fun DevicesTab(vm: SyncViewModel) {
                             TextButton(onClick = { vm.addGatewayDevice(gw) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                                 Icon(Icons.Default.Add, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(2.dp))
-                                Text("把网关添加为设备")
+                                Text(stringResource(R.string.devices_add_gateway))
                             }
                         }
                         TextButton(onClick = { showIpGuide = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                            Text("对方 IP 怎么查？")
+                            Text(stringResource(R.string.devices_how_to_find_peer_ip))
                         }
                     }
                 }
@@ -232,25 +233,25 @@ fun DevicesTab(vm: SyncViewModel) {
         item {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("局域网发现", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.devices_lan_discovery), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                 OutlinedButton(onClick = { vm.startQrScan() }, shape = RoundedCornerShape(20.dp)) {
                     Icon(Icons.Default.Camera, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("扫码配对")
+                    Text(stringResource(R.string.devices_scan_qr_pair))
                 }
                 Spacer(Modifier.width(6.dp))
                 FilledTonalButton(onClick = { vm.scanLan() }, enabled = !scanningLan, shape = RoundedCornerShape(20.dp)) {
                     if (scanningLan) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Default.WifiFind, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (scanningLan) "扫描中…" else if (verifyingFound) "验证中…" else "扫描")
+                    Text(if (scanningLan) stringResource(R.string.devices_scanning) else if (verifyingFound) stringResource(R.string.devices_verifying) else stringResource(R.string.devices_scan))
                 }
             }
             val scanPorts by vm.scanPorts.collectAsState()
             OutlinedTextField(
                 value = scanPorts,
                 onValueChange = { vm.setScanPorts(it) },
-                label = { Text("扫描端口（默认 5555，可填多个：5555,37xxx 或 5000-5010）") },
+                label = { Text(stringResource(R.string.devices_scan_ports_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 shape = RoundedCornerShape(12.dp),
@@ -269,35 +270,38 @@ fun DevicesTab(vm: SyncViewModel) {
                     ) {
                         Icon(Icons.Default.AddCircle, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("一键添加全部可用设备（${avail.size}）")
+                        Text(stringResource(R.string.devices_add_all_available, avail.size))
                     }
                 }
             }
             items(found, key = { "found-" + it.ip + ":" + it.port }) { f ->
+                val selfSuffix = stringResource(R.string.devices_self_suffix)
                 val statusText = when {
-                    f.isSelf -> "（本机）"
-                    f.adbOk == true -> "✓ 可用"
-                    f.adbOk == false -> "✗ 无法 ADB 连接"
-                    verifyingFound -> "验证中…"
+                    f.isSelf -> selfSuffix
+                    f.adbOk == true -> stringResource(R.string.devices_available)
+                    f.adbOk == false -> stringResource(R.string.devices_adb_unreachable)
+                    verifyingFound -> stringResource(R.string.devices_verifying)
                     else -> ""
                 }
+                val gatewaySuffix = stringResource(R.string.devices_hotspot_gateway_suffix)
                 val nameLine = f.deviceName.ifBlank {
                     f.ip + when {
-                        f.isSelf -> "（本机）"
-                        f.isGateway -> "（热点主机 / 网关）"
+                        f.isSelf -> selfSuffix
+                        f.isGateway -> gatewaySuffix
                         else -> ""
                     }
                 }
+                val portText = stringResource(R.string.devices_found_port, f.port)
                 val subLine = buildString {
                     if (f.deviceName.isNotBlank()) append(f.ip)
-                    append(" · 端口 ${f.port}")
+                    append(" · " + portText)
                     if (f.androidVersion.isNotBlank()) append(" · Android ${f.androidVersion}")
                     if (statusText.isNotBlank()) append(" · $statusText")
                 }
                 ListItem(
                     headlineContent = {
                         Text(
-                            nameLine + if (f.deviceName.isNotBlank() && f.isGateway) "（热点主机）" else "",
+                            nameLine + if (f.deviceName.isNotBlank() && f.isGateway) stringResource(R.string.devices_hotspot_host_suffix) else "",
                             fontWeight = FontWeight.Medium,
                         )
                     },
@@ -318,19 +322,19 @@ fun DevicesTab(vm: SyncViewModel) {
                         )
                     },
                     trailingContent = {
-                        if (!f.isSelf) TextButton(onClick = { vm.addDeviceFromFound(f) }) { Text("添加") }
+                        if (!f.isSelf) TextButton(onClick = { vm.addDeviceFromFound(f) }) { Text(stringResource(R.string.devices_add)) }
                     },
                 )
             }
         } else if (!scanningLan && found.isEmpty()) {
             item {
-                Text("点“扫描”发现同一 WiFi 下开着所填端口的设备，并逐个验证 ADB 是否真正可用（✓ 可用才连得上）；开着代理时会先提醒关闭虚拟网卡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
+                Text(stringResource(R.string.devices_scan_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
             }
         }
 
         item {
             Spacer(Modifier.height(12.dp))
-            OutlineButton(onClick = { showDialog = true }, Modifier.fillMaxWidth()) { "手动添加设备" }
+            OutlineButton(onClick = { showDialog = true }, Modifier.fillMaxWidth()) { L10n.get(R.string.devices_add_manually) }
             Spacer(Modifier.height(80.dp))
         }
     }
@@ -338,12 +342,12 @@ fun DevicesTab(vm: SyncViewModel) {
     if (showDialog) {
         AlertDialog(
             onDismissRequest = { showDialog = false },
-            title = { Text("添加目标设备") },
+            title = { Text(stringResource(R.string.devices_add_target_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(host, { host = it }, label = { Text("IP 地址") }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(port, { port = it }, label = { Text("端口") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.devices_field_name)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.devices_field_ip)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(port, { port = it }, label = { Text(stringResource(R.string.devices_field_port)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
                 }
             },
             confirmButton = {
@@ -354,21 +358,21 @@ fun DevicesTab(vm: SyncViewModel) {
                             name = ""; host = ""; port = "5555"; showDialog = false
                         }
                     },
-                ) { Text("添加") }
+                ) { Text(stringResource(R.string.devices_add)) }
             },
-            dismissButton = { TextButton({ showDialog = false }) { Text("取消") } },
+            dismissButton = { TextButton({ showDialog = false }) { Text(stringResource(R.string.devices_cancel)) } },
         )
     }
 
     editDevice?.let { d ->
         AlertDialog(
             onDismissRequest = { editDevice = null },
-            title = { Text("编辑设备") },
+            title = { Text(stringResource(R.string.devices_edit_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(editName, { editName = it }, label = { Text("名称") }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(editHost, { editHost = it }, label = { Text("IP 地址") }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(editPort, { editPort = it }, label = { Text("端口") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(editName, { editName = it }, label = { Text(stringResource(R.string.devices_field_name)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(editHost, { editHost = it }, label = { Text(stringResource(R.string.devices_field_ip)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(editPort, { editPort = it }, label = { Text(stringResource(R.string.devices_field_port)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
                 }
             },
             confirmButton = {
@@ -379,9 +383,9 @@ fun DevicesTab(vm: SyncViewModel) {
                             editDevice = null
                         }
                     },
-                ) { Text("保存") }
+                ) { Text(stringResource(R.string.devices_save)) }
             },
-            dismissButton = { TextButton({ editDevice = null }) { Text("取消") } },
+            dismissButton = { TextButton({ editDevice = null }) { Text(stringResource(R.string.devices_cancel)) } },
         )
     }
 
@@ -390,40 +394,40 @@ fun DevicesTab(vm: SyncViewModel) {
         AlertDialog(
             onDismissRequest = { vm.dismissVpnNotice() },
             icon = { Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("检测到虚拟网卡（VPN / 代理）") },
+            title = { Text(stringResource(R.string.devices_vpn_detected_proxy)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("当前活跃网络是 VPN / 代理的虚拟网卡（TUN）" + (info.activeIp?.let { "，本机地址显示为 $it" } ?: "") + "。")
+                    Text(if (info.activeIp != null) stringResource(R.string.devices_vpn_dialog_active_with_ip, info.activeIp.orEmpty()) else stringResource(R.string.devices_vpn_dialog_active_no_ip))
                     if (NetCheck.isFakeIp(info.activeIp)) {
                         Text(
-                            "198.18.0.0/15 是 Clash、FlClash、mihomo 等代理在 TUN 模式下常用的 fake-ip 假地址段；按这个网段扫出来的“设备”全是假的（端口能连上也是代理在应答）。",
+                            stringResource(R.string.devices_fake_ip_explain),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text("推荐做法：先打开代理 App 关闭「TUN / 虚拟网卡 / VPN」模式（或直接退出代理），再点「重新检测并扫描」。", fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.devices_vpn_recommended), fontWeight = FontWeight.Medium)
                     if (info.wifiIp != null) {
                         Text(
-                            "已找到 WiFi 真实网卡：本机 ${info.wifiIp}" + (info.gateway?.let { "，网关（对方热点手机）IP：$it" } ?: "") +
-                                "。也可以点「仍然扫描（尝试绕过）」，由 App 绑定这块 WiFi 网卡直接访问局域网（并非所有代理都放行，关闭代理最稳）。",
+                            if (info.gateway != null) stringResource(R.string.devices_vpn_wifi_found_with_gateway, info.wifiIp.orEmpty(), info.gateway.orEmpty())
+                            else stringResource(R.string.devices_vpn_wifi_found_no_gateway, info.wifiIp.orEmpty()),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     } else {
                         Text(
-                            "当前也没有检测到已连接的 WiFi / 热点：请先连上对方手机热点（用移动数据时没有局域网可扫）。",
+                            stringResource(R.string.devices_vpn_no_wifi),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { vm.dismissVpnNotice(); vm.scanLan() }) { Text("重新检测并扫描") } },
+            confirmButton = { TextButton(onClick = { vm.dismissVpnNotice(); vm.scanLan() }) { Text(stringResource(R.string.devices_recheck_scan)) } },
             dismissButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     if (info.canBypass) {
-                        TextButton(onClick = { vm.dismissVpnNotice(); vm.scanLan(bypassVpn = true) }) { Text("仍然扫描（尝试绕过）") }
+                        TextButton(onClick = { vm.dismissVpnNotice(); vm.scanLan(bypassVpn = true) }) { Text(stringResource(R.string.devices_scan_anyway_bypass)) }
                     }
-                    TextButton(onClick = { vm.dismissVpnNotice() }) { Text("取消") }
+                    TextButton(onClick = { vm.dismissVpnNotice() }) { Text(stringResource(R.string.devices_cancel)) }
                 }
             },
         )
@@ -434,37 +438,37 @@ fun DevicesTab(vm: SyncViewModel) {
         AlertDialog(
             onDismissRequest = { showIpGuide = false },
             icon = { Icon(Icons.Default.Wifi, null) },
-            title = { Text("怎么查对方手机（热点主机）的 IP") },
+            title = { Text(stringResource(R.string.devices_ip_guide_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. 在这台连热点的手机上看网关（最准）", fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.devices_ip_guide_step1_title), fontWeight = FontWeight.Medium)
                     Text(
-                        "设置 → WLAN → 点当前连接的热点名称（或右侧箭头 / ⓘ）→ 详情里的「网关」地址，就是对方手机在热点局域网里的 IP。小米 / 红米 HyperOS 在 WLAN 列表直接点已连接的热点即可看到。",
+                        stringResource(R.string.devices_ip_guide_step1_body),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Text("2. 在开热点的那台手机上看", fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.devices_ip_guide_step2_title), fontWeight = FontWeight.Medium)
                     Text(
-                        "设置 → 关于手机 → 状态信息 → IP 地址（看热点接口那个）；或 个人热点 → 已连接设备。部分机型不直接显示，用第 1 条更稳。",
+                        stringResource(R.string.devices_ip_guide_step2_body),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Text("3. 常见默认值（仅供参考，以实际网关为准）", fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.devices_ip_guide_step3_title), fontWeight = FontWeight.Medium)
                     Text(
-                        "安卓热点常见 192.168.43.1；iPhone 个人热点是 172.20.10.1；部分机型是 192.168.0.1 或 192.168.1.1。",
+                        stringResource(R.string.devices_ip_guide_step3_body),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Text("4. 填到 App 里", fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.devices_ip_guide_step4_title), fontWeight = FontWeight.Medium)
                     Text(
-                        "连着热点时，设备页顶部卡片会直接显示「本机 IP」和「对方热点手机（网关）IP」，点「把网关添加为设备」即可；也可以「手动添加设备」，IP 填网关，端口默认 5555（Android 11+ 无线调试端口是随机高位端口，建议让对方开无线调试后用「扫码配对」）。",
+                        stringResource(R.string.devices_ip_guide_step4_body),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "另外对方手机要已开启 ADB：Android 10 及以下先在电脑上执行 adb tcpip 5555；Android 11+ 用无线调试配对。",
+                        stringResource(R.string.devices_ip_guide_adb_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { showIpGuide = false }) { Text("知道了") } },
+            confirmButton = { TextButton(onClick = { showIpGuide = false }) { Text(stringResource(R.string.devices_got_it)) } },
         )
     }
 }

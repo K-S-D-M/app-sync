@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -54,14 +55,14 @@ fun QrScanScreen(onScanned: (String) -> Unit, onBack: () -> Unit) {
         if (hasPerm) {
             CameraPreview(onScanned)
         } else {
-            Text("需要相机权限才能扫码", Modifier.align(Alignment.Center))
+            Text(stringResource(R.string.qr_camera_permission_required), Modifier.align(Alignment.Center))
         }
         Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)).padding(12.dp).align(Alignment.TopCenter),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回", tint = MaterialTheme.colorScheme.onSurface) }
-            Text("扫描「无线调试配对二维码」", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.qr_back), tint = MaterialTheme.colorScheme.onSurface) }
+            Text(stringResource(R.string.qr_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,7 +78,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         // 与首页使用同一种居中顶栏 + 同背景色，避免“对比页像另一个 App”
         CenterAlignedTopAppBar(
-            title = { Text("对比 ${device.name}", fontWeight = FontWeight.SemiBold) },
+            title = { Text(stringResource(R.string.compare_title, device.name), fontWeight = FontWeight.SemiBold) },
             colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background,
                 scrolledContainerColor = MaterialTheme.colorScheme.background,
@@ -85,13 +86,13 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
             navigationIcon = {
-                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回") }
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.compare_cd_back)) }
             },
         )
 
         if (comparing) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("正在读取对方应用列表…") }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.compare_reading_peer)) }
             return@Column
         }
 
@@ -107,12 +108,9 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("可同步 ${pushable.size + pullable.size} 项（推送 ${pushable.size} · 拉回 ${pullable.size}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.compare_syncable_summary, pushable.size + pullable.size, pushable.size, pullable.size), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Text(
-                    "本机更新 ${items.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER }} · " +
-                        "仅本机 ${items.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }} · " +
-                        "对方更新 ${items.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }} · " +
-                        "仅对方 ${items.count { it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }}",
+                    stringResource(R.string.compare_diff_summary, items.count { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER }, items.count { it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }, items.count { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER }, items.count { it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -124,11 +122,11 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-            placeholder = { Text("搜索应用名或包名", style = MaterialTheme.typography.bodyMedium) },
+            placeholder = { Text(stringResource(R.string.compare_search_placeholder), style = MaterialTheme.typography.bodyMedium) },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "清空搜索") }
+                    IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, stringResource(R.string.compare_cd_clear_search)) }
                 }
             },
             singleLine = true,
@@ -137,7 +135,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
         )
         if (keyword.isNotEmpty()) {
             Text(
-                "搜索到 ${filtered.size} 项（共 ${items.size} 项）；下方芯片只勾选搜索结果",
+                stringResource(R.string.compare_search_result_count, filtered.size, items.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
@@ -158,37 +156,37 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
         ) {
             AssistChip(
                 onClick = { selectByChip(setOf(DeviceCompare.DiffKind.LOCAL_NEWER, DeviceCompare.DiffKind.ONLY_LOCAL, DeviceCompare.DiffKind.REMOTE_NEWER, DeviceCompare.DiffKind.ONLY_REMOTE)) },
-                label = { Text("一键全选可同步 $nSyncable") },
+                label = { Text(stringResource(R.string.compare_chip_select_all_syncable, nSyncable)) },
                 leadingIcon = { Icon(Icons.Default.DoneAll, null, Modifier.size(16.dp)) },
             )
             AssistChip(
                 onClick = { selectByChip(setOf(DeviceCompare.DiffKind.LOCAL_NEWER)) },
-                label = { Text("同应用更新 $nNewer") },
+                label = { Text(stringResource(R.string.compare_chip_local_newer, nNewer)) },
                 leadingIcon = { Icon(Icons.Default.ArrowUpward, null, Modifier.size(16.dp)) },
             )
             AssistChip(
                 onClick = { selectByChip(setOf(DeviceCompare.DiffKind.ONLY_LOCAL)) },
-                label = { Text("仅本机独有 $nOnlyLocal") },
+                label = { Text(stringResource(R.string.compare_chip_only_local, nOnlyLocal)) },
                 leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
             )
             AssistChip(
                 onClick = { selectByChip(setOf(DeviceCompare.DiffKind.REMOTE_NEWER)) },
-                label = { Text("对方更新 拉回 $nRemoteNewer") },
+                label = { Text(stringResource(R.string.compare_chip_remote_newer_pull, nRemoteNewer)) },
                 leadingIcon = { Icon(Icons.Default.ArrowDownward, null, Modifier.size(16.dp)) },
             )
             AssistChip(
                 onClick = { selectByChip(setOf(DeviceCompare.DiffKind.ONLY_REMOTE)) },
-                label = { Text("仅对方独有 $nOnlyRemote") },
+                label = { Text(stringResource(R.string.compare_chip_only_remote, nOnlyRemote)) },
                 leadingIcon = { Icon(Icons.Default.AddCircleOutline, null, Modifier.size(16.dp)) },
             )
-            TextButton(onClick = { vm.clearCompareSelection(); scope.launch { listState.scrollToItem(0) } }) { Text("清空") }
+            TextButton(onClick = { vm.clearCompareSelection(); scope.launch { listState.scrollToItem(0) } }) { Text(stringResource(R.string.compare_clear)) }
         }
         if (selected.isNotEmpty()) {
             // 搜索时部分已勾选项可能被过滤掉，这里区分“总勾选数”和“当前结果里可见的勾选数”
             val shownSelected = if (keyword.isEmpty()) selected.size else selected.count { p -> filtered.any { it.packageName == p } }
             Text(
-                if (keyword.isEmpty()) "已勾选 ${selected.size} 项已自动排到列表顶部"
-                else "已勾选 ${selected.size} 项，其中 $shownSelected 项在当前搜索结果中并排到顶部",
+                if (keyword.isEmpty()) stringResource(R.string.compare_selected_moved_top, selected.size)
+                else stringResource(R.string.compare_selected_in_results, selected.size, shownSelected),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
@@ -219,7 +217,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 item(key = "__empty__") {
                     Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            if (keyword.isNotEmpty()) "没有匹配“$keyword”的应用" else "没有可显示的应用",
+                            if (keyword.isNotEmpty()) stringResource(R.string.compare_no_match, keyword) else stringResource(R.string.compare_no_apps),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -249,13 +247,16 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(24.dp),
                 ) {
+                    val pushLabel = stringResource(R.string.compare_push_count, pushSelected)
+                    val pullLabel = stringResource(R.string.compare_pull_count, pullSelected)
+                    val syncLabel = stringResource(R.string.compare_sync)
                     val label = buildString {
-                        if (pushSelected > 0) append("推送 $pushSelected 项")
+                        if (pushSelected > 0) append(pushLabel)
                         if (pushSelected > 0 && pullSelected > 0) append(" + ")
-                        if (pullSelected > 0) append("拉回 $pullSelected 项")
-                        if (pushSelected == 0 && pullSelected == 0) append("同步")
+                        if (pullSelected > 0) append(pullLabel)
+                        if (pushSelected == 0 && pullSelected == 0) append(syncLabel)
                     }
-                    Text(if (busy) (if (stopping) "正在停止…" else "同步中…") else label)
+                    Text(if (busy) (if (stopping) stringResource(R.string.compare_stopping) else stringResource(R.string.compare_syncing)) else label)
                 }
                 if (busy) {
                     OutlinedButton(
@@ -264,7 +265,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                         modifier = Modifier.height(48.dp),
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text(if (stopping) "正在停止…" else "停止") }
+                    ) { Text(if (stopping) stringResource(R.string.compare_stopping) else stringResource(R.string.compare_stop)) }
                 }
             }
         }
@@ -298,11 +299,11 @@ fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boole
             )
             Text(
                 when (item.kind) {
-                    DeviceCompare.DiffKind.LOCAL_NEWER -> "本机 ${item.localVersionName} (${item.localVersionCode}) · 对方 ${item.remoteVersionCode}"
-                    DeviceCompare.DiffKind.REMOTE_NEWER -> "对方版本 ${item.remoteVersionCode} 更高 · 本机 ${item.localVersionName} (${item.localVersionCode}) · 勾选可拉回本机"
-                    DeviceCompare.DiffKind.ONLY_LOCAL -> "本机 ${item.localVersionName} · 对方未安装"
-                    DeviceCompare.DiffKind.ONLY_REMOTE -> "仅对方已有（版本 ${item.remoteVersionCode}）· 勾选可拉回本机"
-                    else -> "版本相同 ${item.localVersionName}"
+                    DeviceCompare.DiffKind.LOCAL_NEWER -> stringResource(R.string.compare_row_local_newer, item.localVersionName, item.localVersionCode, item.remoteVersionCode)
+                    DeviceCompare.DiffKind.REMOTE_NEWER -> stringResource(R.string.compare_row_remote_newer, item.remoteVersionCode, item.localVersionName, item.localVersionCode)
+                    DeviceCompare.DiffKind.ONLY_LOCAL -> stringResource(R.string.compare_row_only_local, item.localVersionName)
+                    DeviceCompare.DiffKind.ONLY_REMOTE -> stringResource(R.string.compare_row_only_remote, item.remoteVersionCode)
+                    else -> stringResource(R.string.compare_row_same, item.localVersionName)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = color,
@@ -325,19 +326,19 @@ fun ConnectGuideDialog(guide: SyncViewModel.ConnectGuide, onDismiss: () -> Unit)
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.HelpOutline, null) },
-        title = { Text("连不上 ${guide.host}:${guide.port}") },
+        title = { Text(stringResource(R.string.compare_guide_title, guide.host, guide.port)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("原因：${guide.reason}", style = MaterialTheme.typography.bodySmall)
-                Text("常见原因和解决办法：", style = MaterialTheme.typography.labelLarge)
-                Text("1. 对方手机重启过 → adbd 不再监听端口。需在电脑上重新执行：", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.compare_guide_reason, guide.reason), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.compare_guide_common_title), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.compare_guide_step1), style = MaterialTheme.typography.bodySmall)
                 Text("adb tcpip 5555", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                Text("2. 对方型号是 Android 10（如 SP300）→ 没有无线调试配对，只能按上面那条走。", style = MaterialTheme.typography.bodySmall)
-                Text("3. 对方开了开发者选项里的「无线调试」→ 如果它显示的不是 5555，把你看到的端口填进来。", style = MaterialTheme.typography.bodySmall)
-                Text("4. 双方的 WiFi 不在同一个网段 → 确认两台手机连的是同一个热点/WiFi。", style = MaterialTheme.typography.bodySmall)
-                Text("5. 手机上弹出「允许 USB 调试吗？」→ 点允许，再重试。", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.compare_guide_step2), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.compare_guide_step3), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.compare_guide_step4), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.compare_guide_step5), style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.compare_got_it)) } },
     )
 }

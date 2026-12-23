@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,8 +43,8 @@ fun LogScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("运行日志", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回") } },
+                title = { Text(stringResource(R.string.log_title), fontWeight = FontWeight.SemiBold) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.log_back)) } },
                 actions = {
                     IconButton(onClick = {
                         val text = AppLogger.exportText()
@@ -51,11 +52,11 @@ fun LogScreen(onBack: () -> Unit) {
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, text)
-                            putExtra(Intent.EXTRA_SUBJECT, "AppSync 运行日志 v${BuildConfig.VERSION_NAME}")
+                            putExtra(Intent.EXTRA_SUBJECT, L10n.get(R.string.log_share_subject, BuildConfig.VERSION_NAME))
                         }
-                        runCatching { ctx.startActivity(Intent.createChooser(send, "分享运行日志")) }
-                    }) { Icon(Icons.Default.Share, "分享日志") }
-                    IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.DeleteOutline, "清空日志") }
+                        runCatching { ctx.startActivity(Intent.createChooser(send, L10n.get(R.string.log_share_chooser_title))) }
+                    }) { Icon(Icons.Default.Share, stringResource(R.string.log_share)) }
+                    IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.DeleteOutline, stringResource(R.string.log_clear_title)) }
                 },
             )
         },
@@ -70,12 +71,12 @@ fun LogScreen(onBack: () -> Unit) {
                     FilterChip(
                         selected = filter == lv,
                         onClick = { filter = lv },
-                        label = { Text(if (lv == null) "全部" else lv.name) },
+                        label = { Text(if (lv == null) stringResource(R.string.log_filter_all) else lv.name) },
                     )
                 }
             }
             Text(
-                "共 ${shown.size} 条（最多保留 ${AppLogger.MAX_ENTRIES} 条，最新在前）",
+                stringResource(R.string.log_count, shown.size, AppLogger.MAX_ENTRIES),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -85,7 +86,7 @@ fun LogScreen(onBack: () -> Unit) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.Article, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(Modifier.height(8.dp))
-                        Text("暂无日志", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.log_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -116,16 +117,16 @@ fun LogScreen(onBack: () -> Unit) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("清空日志") },
-            text = { Text("确定清空全部运行日志？此操作不可撤销。") },
+            title = { Text(stringResource(R.string.log_clear_title)) },
+            text = { Text(stringResource(R.string.log_clear_confirm)) },
             confirmButton = {
                 TextButton(onClick = {
                     AppLogger.clear()
                     confirmClear = false
                     refresh++
-                }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.log_clear), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.log_cancel)) } },
         )
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,15 +71,15 @@ fun PendingInboxCard(vm: SyncViewModel) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (pending.isEmpty()) "待同步收件箱" else "待同步 ${pending.size} 个应用",
+                    if (pending.isEmpty()) stringResource(R.string.apps_pending_inbox) else stringResource(R.string.apps_pending_count, pending.size),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { vm.refreshPending() }, enabled = !checking && !busy) {
-                    Text(if (checking) "检查中…" else "检查待同步")
+                    Text(if (checking) stringResource(R.string.apps_checking) else stringResource(R.string.apps_check_pending))
                 }
                 if (pending.isNotEmpty()) {
-                    Button(onClick = { vm.syncPending() }, enabled = !busy) { Text("一键同步") }
+                    Button(onClick = { vm.syncPending() }, enabled = !busy) { Text(stringResource(R.string.apps_sync_all_pending)) }
                 }
             }
             pending.take(5).forEach { item ->
@@ -96,16 +97,16 @@ fun PendingInboxCard(vm: SyncViewModel) {
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    TextButton(onClick = { vm.excludePending(item.app.packageName) }) { Text("排除") }
+                    TextButton(onClick = { vm.excludePending(item.app.packageName) }) { Text(stringResource(R.string.apps_exclude)) }
                 }
             }
             if (pending.size > 5) {
-                Text("…还有 ${pending.size - 5} 个", style = MaterialTheme.typography.labelSmall,
+                Text(stringResource(R.string.apps_more_pending, pending.size - 5), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (excluded.isNotEmpty()) {
                 TextButton(onClick = { vm.clearPendingExcluded() }) {
-                    Text("已排除 ${excluded.size} 个，点此清空排除名单")
+                    Text(stringResource(R.string.apps_excluded_clear, excluded.size))
                 }
             }
         }
@@ -129,11 +130,11 @@ fun AppsTab(vm: SyncViewModel) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("搜索应用或包名") },
+            placeholder = { Text(stringResource(R.string.apps_search_placeholder)) },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, "清空") }
+                    IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, stringResource(R.string.apps_clear)) }
                 }
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(50.dp),
@@ -149,7 +150,7 @@ fun AppsTab(vm: SyncViewModel) {
         SingleChoiceSegmentedButtonRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(38.dp),
         ) {
-            val labels = listOf("第三方" to AppFilter.THIRD_PARTY, "系统" to AppFilter.SYSTEM, "全部" to AppFilter.ALL)
+            val labels = listOf(stringResource(R.string.apps_filter_third_party) to AppFilter.THIRD_PARTY, stringResource(R.string.apps_filter_system) to AppFilter.SYSTEM, stringResource(R.string.apps_filter_all) to AppFilter.ALL)
             labels.forEachIndexed { i, (label, f) ->
                 SegmentedButton(
                     selected = filter == f,
@@ -166,7 +167,7 @@ fun AppsTab(vm: SyncViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("发送到", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.apps_send_to), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 enabledDevices.forEach { d ->
                     FilterChip(
                         selected = d.id in selectedDeviceIds,
@@ -175,7 +176,7 @@ fun AppsTab(vm: SyncViewModel) {
                     )
                 }
                 if (selectedDeviceIds.isNotEmpty()) {
-                    TextButton(onClick = { vm.clearDeviceSelection() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("全部") }
+                    TextButton(onClick = { vm.clearDeviceSelection() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.apps_filter_all)) }
                 }
             }
         }
@@ -195,14 +196,14 @@ fun AppsTab(vm: SyncViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "已选 ${selected.size} / ${filtered.size}",
+                stringResource(R.string.apps_selected_count, selected.size, filtered.size),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { vm.selectAll(filtered) }) { Text("全选") }
-            TextButton(onClick = { vm.clearSelection() }) { Text("清空") }
-            IconButton(onClick = { vm.refreshApps() }) { Icon(Icons.Default.Refresh, "刷新") }
+            TextButton(onClick = { vm.selectAll(filtered) }) { Text(stringResource(R.string.apps_select_all)) }
+            TextButton(onClick = { vm.clearSelection() }) { Text(stringResource(R.string.apps_clear)) }
+            IconButton(onClick = { vm.refreshApps() }) { Icon(Icons.Default.Refresh, stringResource(R.string.apps_cd_refresh)) }
         }
 
         if (progress != null) {
@@ -224,7 +225,7 @@ fun AppsTab(vm: SyncViewModel) {
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        if (stopping) "正在停止：正在中断当前传输…"
+                        if (stopping) stringResource(R.string.apps_stopping_transfer)
                         else p.transferLabel.ifBlank { "${p.currentApp} → ${p.currentDevice}" },
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
@@ -238,7 +239,7 @@ fun AppsTab(vm: SyncViewModel) {
                         )
                     }
                     Text(
-                        "应用 ${p.appIndex + 1}/${p.appTotal} · 设备 ${p.deviceTotal} 台（并发 2 路）",
+                        stringResource(R.string.apps_progress_summary, p.appIndex + 1, p.appTotal, p.deviceTotal),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -284,10 +285,10 @@ fun AppsTab(vm: SyncViewModel) {
                     }
                     val picked = selectedDeviceIds.size
                     Text(
-                        if (busy && stopping) "正在停止…"
-                        else if (busy) "同步中…"
-                        else if (picked == 0) "开始同步（${selected.size}）"
-                        else "开始同步（${selected.size} → ${picked} 台）",
+                        if (busy && stopping) stringResource(R.string.apps_stopping)
+                        else if (busy) stringResource(R.string.apps_syncing)
+                        else if (picked == 0) stringResource(R.string.apps_start_sync_count, selected.size)
+                        else stringResource(R.string.apps_start_sync_devices, selected.size, picked),
                     )
                 }
                 if (busy) {
@@ -297,7 +298,7 @@ fun AppsTab(vm: SyncViewModel) {
                         modifier = Modifier.height(44.dp),
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text(if (stopping) "正在停止…" else "停止") }
+                    ) { Text(if (stopping) stringResource(R.string.apps_stopping) else stringResource(R.string.apps_stop)) }
                 }
             }
         }

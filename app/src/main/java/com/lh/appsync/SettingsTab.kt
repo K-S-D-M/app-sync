@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,7 +71,7 @@ fun HistoryTab(vm: SyncViewModel) {
                     tint = MaterialTheme.colorScheme.outlineVariant,
                 )
                 Spacer(Modifier.height(10.dp))
-                Text("暂无同步记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.settings_history_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         return
@@ -134,7 +135,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
 
     fun openUrl(url: String) {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            .onFailure { vm.toastValue("无法打开浏览器，请手动访问：$url") }
+            .onFailure { vm.toastValue(L10n.get(R.string.settings_open_browser_failed, url)) }
     }
 
     fun downloadAndInstall(release: AppUpdate.Release) {
@@ -149,18 +150,18 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
             when (r) {
                 is AppUpdate.DownloadResult.Ready -> {
                     if (!AppUpdate.installApk(ctx, r.file)) {
-                        vm.toastValue("请允许「安装未知应用」后再次点检查更新")
+                        vm.toastValue(L10n.get(R.string.settings_allow_unknown_install))
                     }
                 }
                 is AppUpdate.DownloadResult.Failed -> {
-                    vm.toastValue("下载失败：${r.message}，可改用「打开发布页」手动下载")
+                    vm.toastValue(L10n.get(R.string.settings_download_failed, r.message))
                 }
             }
         }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("外观", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(8.dp))
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.padding(4.dp)) {
@@ -181,9 +182,9 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                         Spacer(Modifier.width(14.dp))
                         Text(
                             when (m) {
-                                ThemeMode.SYSTEM -> "跟随系统"
-                                ThemeMode.LIGHT -> "浅色"
-                                ThemeMode.DARK -> "深色"
+                                ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
+                                ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
+                                ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
                             },
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyLarge,
@@ -195,7 +196,7 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
         }
 
         Spacer(Modifier.height(24.dp))
-        Text("帮助", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.settings_help), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(8.dp))
         Card(
             Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
@@ -209,15 +210,15 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                 Icon(Icons.Default.HelpOutline, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("使用引导（全部功能说明）", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("首页、多设备同时推送、对比双向同步、签名冲突处理、扫码配对等", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.settings_guide_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_guide_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         Spacer(Modifier.height(24.dp))
-        Text("诊断", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.settings_diagnostics), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(8.dp))
         Card(
             Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
@@ -230,8 +231,8 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                 Icon(Icons.Default.Article, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("运行日志", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("查看连接、扫描、安装、签名冲突与跳过记录，支持筛选和分享导出", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.settings_logs_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_logs_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -241,14 +242,14 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
         AgentApiSection()
 
         Spacer(Modifier.height(24.dp))
-        Text("关于", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(8.dp))
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.padding(16.dp)) {
-                Text("应用同步 AppSync", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.settings_app_name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "局域网多设备应用同步：主设备勾选应用，通过 ADB 推送到其它设备。\n不需要 root，不需要第三方服务器。",
+                    stringResource(R.string.settings_about_description),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -263,8 +264,8 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                 Icon(Icons.Default.Language, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("项目主页", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("GitHub 仓库、更新日志与源码", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.settings_project_home), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_project_home_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.Default.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -284,8 +285,8 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                 Icon(Icons.Default.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (checking) "正在检查更新…" else "检查更新", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("对比最新版本，发现更新可前往下载", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (checking) stringResource(R.string.settings_checking_update) else stringResource(R.string.settings_check_update), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_check_update_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (checking) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -303,19 +304,19 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
             title = {
                 Text(
                     when (upd) {
-                        is AppUpdate.CheckResult.Update -> "发现新版本 v${upd.release.version}"
-                        is AppUpdate.CheckResult.UpToDate -> "已是最新版本"
-                        is AppUpdate.CheckResult.Error -> "检查更新失败"
+                        is AppUpdate.CheckResult.Update -> stringResource(R.string.settings_update_found_title, upd.release.version)
+                        is AppUpdate.CheckResult.UpToDate -> stringResource(R.string.settings_up_to_date_title)
+                        is AppUpdate.CheckResult.Error -> stringResource(R.string.settings_check_update_failed_title)
                     }
                 )
             },
             text = {
                 when (upd) {
                     is AppUpdate.CheckResult.Update -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("当前 v${BuildConfig.VERSION_NAME} → 新版本 v${upd.release.version}，可直接下载安装，或前往发布页手动下载。")
+                        Text(stringResource(R.string.settings_update_available_body, BuildConfig.VERSION_NAME, upd.release.version))
                         if (upd.release.notes.isNotBlank()) {
                             Text(
-                                "更新说明：\n" + upd.release.notes.take(500),
+                                stringResource(R.string.settings_release_notes, upd.release.notes.take(500)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 10,
@@ -324,12 +325,12 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                         }
                         if (downloading) {
                             Spacer(Modifier.height(4.dp))
-                            Text("正在下载 $downloadProgress%…", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.settings_downloading_progress, downloadProgress), style = MaterialTheme.typography.bodySmall)
                             LinearProgressIndicator(progress = { downloadProgress / 100f }, modifier = Modifier.fillMaxWidth())
                         }
                     }
-                    is AppUpdate.CheckResult.UpToDate -> Text("当前 v${BuildConfig.VERSION_NAME} 已是最新版本。")
-                    is AppUpdate.CheckResult.Error -> Text("${upd.message}\n请检查网络后重试，或前往项目主页查看发布记录。")
+                    is AppUpdate.CheckResult.UpToDate -> Text(stringResource(R.string.settings_up_to_date_body, BuildConfig.VERSION_NAME))
+                    is AppUpdate.CheckResult.Error -> Text(stringResource(R.string.settings_check_update_error_body, upd.message))
                 }
             },
             confirmButton = {
@@ -338,20 +339,20 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                         // F-Droid 版不提供应用内下载更新（商店政策），只引导去发布页/商店
                         if (BuildConfig.SELF_UPDATE) {
                             TextButton(enabled = !downloading, onClick = { downloadAndInstall(upd.release) }) {
-                                Text(if (downloading) "下载中…" else "直接下载安装")
+                                Text(if (downloading) stringResource(R.string.settings_downloading) else stringResource(R.string.settings_download_and_install))
                             }
                         }
                         TextButton(enabled = !downloading, onClick = {
                             updateResult = null
                             openUrl(upd.release.url)
-                        }) { Text("打开发布页") }
+                        }) { Text(stringResource(R.string.settings_open_release_page)) }
                     } else {
                         TextButton(onClick = {
                             updateResult = null
                             openUrl(AppUpdate.RELEASES_URL)
-                        }) { Text("打开发布页") }
+                        }) { Text(stringResource(R.string.settings_open_release_page)) }
                     }
-                    TextButton(enabled = !downloading, onClick = { updateResult = null }) { Text("关闭") }
+                    TextButton(enabled = !downloading, onClick = { updateResult = null }) { Text(stringResource(R.string.settings_close)) }
                 }
             },
         )
