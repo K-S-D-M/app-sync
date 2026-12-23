@@ -1,0 +1,5 @@
+1.9.0 update:
+• English and Traditional Chinese UI, switchable in Settings
+• Globally ignore apps: select-all and one-tap sync skip them
+• Home list collapses its header on scroll to show more apps
+• Pending-sync help; standardized wording throughout

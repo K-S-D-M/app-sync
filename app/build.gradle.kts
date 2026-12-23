@@ -19,8 +19,8 @@ android {
         applicationId = "com.lh.appsync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "1.8.0"
+        versionCode = 28
+        versionName = "1.9.0"
         // 仅构建 64 位 ARM 版本：现代 Android 设备均支持，可剔除 conscrypt 等库中多余的 x86/x86_64/armeabi-v7a
         // 原生库，APK 体积由约 11MB 降至约 5MB；第三方依赖的 .so 文件亦统一受此过滤约束
         ndk { abiFilters += listOf("arm64-v8a") }
