@@ -27,8 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lh.appsync.BuildConfig
-import com.lh.appsync.adb.LanScanner
 import com.lh.appsync.R
+import com.lh.appsync.adb.LanScanner
 import com.lh.appsync.data.AppLanguage
 import com.lh.appsync.data.AppUpdate
 import com.lh.appsync.data.L10n
