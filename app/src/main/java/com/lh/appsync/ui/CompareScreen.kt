@@ -39,7 +39,6 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
     val hint by vm.compareHint.collectAsState()
     val busy by vm.busy.collectAsState()
     val stopping by vm.stopping.collectAsState()
-    val progress by vm.progress.collectAsState()
     val ignoredApps by vm.ignoredApps.collectAsState()
 
     // 列表滚动状态：批量勾选后将列表滚动至顶部，使已勾选项立即显示在顶部
@@ -208,7 +207,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 )
             }
 
-            progress?.let { SyncProgressCard(it, stopping) }
+            SyncProgressCardHost(vm)
 
             // 在搜索结果内将已勾选项排列至最前方（组内保持原有顺序），并配合 animateItem 实现平滑移动
             val displayed = remember(filtered, selected) {

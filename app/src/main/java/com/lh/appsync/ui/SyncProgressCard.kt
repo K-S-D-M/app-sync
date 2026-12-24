@@ -11,6 +11,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,4 +68,12 @@ fun SyncProgressCard(progress: SyncEngine.Progress, stopping: Boolean) {
             )
         }
     }
+}
+
+/** 独立订阅进度状态，避免进度高频更新时整页（含列表）重组影响滚动。 */
+@Composable
+fun SyncProgressCardHost(vm: SyncViewModel) {
+    val progress by vm.progress.collectAsState()
+    val stopping by vm.stopping.collectAsState()
+    progress?.let { SyncProgressCard(it, stopping) }
 }

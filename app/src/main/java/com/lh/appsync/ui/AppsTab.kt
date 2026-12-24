@@ -117,7 +117,6 @@ fun AppsTab(vm: SyncViewModel) {
     val selected by vm.selected.collectAsState()
     val busy by vm.busy.collectAsState()
     val stopping by vm.stopping.collectAsState()
-    val progress by vm.progress.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
 
     val devices by vm.devices.collectAsState()
@@ -136,10 +135,9 @@ fun AppsTab(vm: SyncViewModel) {
     val headerScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                when {
-                    available.y < -12f -> headerExpanded = false
-                    available.y > 12f -> headerExpanded = true
-                }
+                // 仅向上滑动时收起；展开只在列表回到顶部时触发（见上方 LaunchedEffect），
+                // 避免向下滑动展开顶部控件挤压列表、造成滚动跳动甚至无法浏览
+                if (available.y < -12f) headerExpanded = false
                 return Offset.Zero
             }
         }
@@ -233,9 +231,9 @@ fun AppsTab(vm: SyncViewModel) {
             }
         }
 
-        progress?.let { SyncProgressCard(it, stopping) }
+        SyncProgressCardHost(vm)
 
-        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(state = listState, userScrollEnabled = true, modifier = Modifier.weight(1f).fillMaxWidth()) {
             items(filtered, key = { it.packageName }) { app ->
                 val checked = app.packageName in selected
                 val ignoredApps by vm.ignoredApps.collectAsState()
