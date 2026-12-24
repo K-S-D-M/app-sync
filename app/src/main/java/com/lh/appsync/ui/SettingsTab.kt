@@ -380,7 +380,10 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
             },
             text = {
                 when (upd) {
-                    is AppUpdate.CheckResult.Update -> Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    is AppUpdate.CheckResult.Update -> Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                         Text(stringResource(R.string.settings_update_available_body, BuildConfig.VERSION_NAME, upd.release.version))
                         if (upd.release.notes.isNotBlank()) {
                             Text(

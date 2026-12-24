@@ -109,7 +109,10 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
             icon = { Icon(Icons.Default.WarningAmber, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(f.info.title) },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text("${f.appLabel} → ${f.deviceName}", style = MaterialTheme.typography.titleSmall)
                     Text(f.info.detail, style = MaterialTheme.typography.bodySmall)
                     if (f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {

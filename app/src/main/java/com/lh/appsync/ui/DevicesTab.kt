@@ -361,9 +361,30 @@ fun DevicesTab(vm: SyncViewModel) {
             title = { Text(stringResource(R.string.devices_add_target_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.devices_field_name)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.devices_field_ip)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(port, { port = it }, label = { Text(stringResource(R.string.devices_field_port)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        name,
+                        { name = it },
+                        label = { Text(stringResource(R.string.devices_field_name)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        host,
+                        { host = it },
+                        label = { Text(stringResource(R.string.devices_field_ip)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        port,
+                        { port = it },
+                        label = { Text(stringResource(R.string.devices_field_port)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
@@ -389,9 +410,30 @@ fun DevicesTab(vm: SyncViewModel) {
             title = { Text(stringResource(R.string.devices_edit_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(editName, { editName = it }, label = { Text(stringResource(R.string.devices_field_name)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(editHost, { editHost = it }, label = { Text(stringResource(R.string.devices_field_ip)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(editPort, { editPort = it }, label = { Text(stringResource(R.string.devices_field_port)) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        editName,
+                        { editName = it },
+                        label = { Text(stringResource(R.string.devices_field_name)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        editHost,
+                        { editHost = it },
+                        label = { Text(stringResource(R.string.devices_field_ip)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        editPort,
+                        { editPort = it },
+                        label = { Text(stringResource(R.string.devices_field_port)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
@@ -415,7 +457,10 @@ fun DevicesTab(vm: SyncViewModel) {
             icon = { Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(stringResource(R.string.devices_vpn_detected_proxy)) },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(if (info.activeIp != null) stringResource(R.string.devices_vpn_dialog_active_with_ip, info.activeIp.orEmpty()) else stringResource(R.string.devices_vpn_dialog_active_no_ip))
                     if (NetCheck.isFakeIp(info.activeIp)) {
                         Text(
@@ -469,7 +514,10 @@ fun DevicesTab(vm: SyncViewModel) {
             icon = { Icon(Icons.Default.Wifi, null) },
             title = { Text(stringResource(R.string.devices_ip_guide_title)) },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(stringResource(R.string.devices_ip_guide_step1_title), fontWeight = FontWeight.Medium)
                     Text(
                         stringResource(R.string.devices_ip_guide_step1_body),

@@ -357,7 +357,10 @@ fun ConnectGuideDialog(guide: SyncViewModel.ConnectGuide, onDismiss: () -> Unit)
         icon = { Icon(Icons.Default.HelpOutline, null) },
         title = { Text(stringResource(R.string.compare_guide_title, guide.host, guide.port)) },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(stringResource(R.string.compare_guide_reason, guide.reason), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.compare_guide_common_title), style = MaterialTheme.typography.labelLarge)
                 Text(stringResource(R.string.compare_guide_step1), style = MaterialTheme.typography.bodySmall)
