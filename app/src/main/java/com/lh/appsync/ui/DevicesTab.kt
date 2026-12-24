@@ -339,7 +339,6 @@ fun DevicesTab(vm: SyncViewModel) {
         }
     }
 
-
     deleteDevice?.let { d ->
         AlertDialog(
             onDismissRequest = { deleteDevice = null },
