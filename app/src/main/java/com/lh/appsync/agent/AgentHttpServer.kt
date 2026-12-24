@@ -50,7 +50,7 @@ class AgentHttpServer(
     private val store = DeviceStore(app)
     private val scanner = AppScanner2(app)
     private val engine = SyncEngine(app)
-    private val adb = AdbClient(AdbKeyAssets.keyPair(app))
+    private val adb = AdbClient(AdbKeyAssets.keyPairOrNull(app))
     private val authLimiter = AuthRateLimiter()
 
     fun start(onError: (String) -> Unit) {

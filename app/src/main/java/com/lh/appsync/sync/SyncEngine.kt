@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
  */
 class SyncEngine(
     private val context: Context,
-    private val adb: AdbClient = AdbClient(AdbKeyAssets.keyPair(context))
+    private val adb: AdbClient = AdbClient(AdbKeyAssets.keyPairOrNull(context))
 ) {
 
     data class Progress(

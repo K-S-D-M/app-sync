@@ -96,16 +96,79 @@ object AdbCert {
         tlv(0x05, ByteArray(0))
     )
 
+    // ---- DER 读取（仅用于解析 PKCS#8 私钥编码中的 RSA 公钥参数） ----
+
+    /** 最小 DER 读取器：逐个读取 TLV，返回标签与内容字节 */
+    private class DerReader(private val bytes: ByteArray) {
+        private var pos = 0
+
+        fun readTlv(): Pair<Int, ByteArray> {
+            require(pos < bytes.size) { "DER 数据不完整" }
+            val tag = bytes[pos++].toInt() and 0xFF
+            require(pos < bytes.size) { "DER 数据不完整" }
+            var len = bytes[pos++].toInt() and 0xFF
+            if (len and 0x80 != 0) {
+                val count = len and 0x7F
+                require(count in 1..4 && pos + count <= bytes.size) { "DER 长度字段无效" }
+                len = 0
+                repeat(count) { len = (len shl 8) or (bytes[pos++].toInt() and 0xFF) }
+            }
+            require(pos + len <= bytes.size) { "DER 数据不完整" }
+            val content = bytes.copyOfRange(pos, pos + len)
+            pos += len
+            return tag to content
+        }
+    }
+
+    /**
+     * 从 PKCS#8 编码中解析 RSA 模数与公钥指数。
+     *
+     * 背景：部分厂商 ROM（如华为 EMUI / Android 10）的 KeyFactory 解析 PKCS#8 后
+     * 返回的私钥实现类不实现 RSAPrivateCrtKey，无法通过接口读取模数与公钥指数；
+     * 但其 PKCS#8 编码本身完整，故直接解析编码：
+     * PrivateKeyInfo ::= SEQUENCE { version, algorithm, OCTET STRING(RSAPrivateKey) }，
+     * RSAPrivateKey ::= SEQUENCE { version, modulus, publicExponent, ... }。
+     */
+    internal fun rsaPublicParamsFromPkcs8(der: ByteArray): Pair<BigInteger, BigInteger> {
+        val (outerTag, outer) = DerReader(der).readTlv()
+        require(outerTag == 0x30) { "PKCS#8 编码无效" }
+        val outerReader = DerReader(outer)
+        outerReader.readTlv() // version
+        outerReader.readTlv() // algorithm identifier
+        val (octetTag, inner) = outerReader.readTlv()
+        require(octetTag == 0x04) { "PKCS#8 编码无效" }
+        val (innerTag, rsaPrivateKey) = DerReader(inner).readTlv()
+        require(innerTag == 0x30) { "RSAPrivateKey 编码无效" }
+        val reader = DerReader(rsaPrivateKey)
+        reader.readTlv() // version
+        val (modulusTag, modulus) = reader.readTlv()
+        val (exponentTag, exponent) = reader.readTlv()
+        require(modulusTag == 0x02 && exponentTag == 0x02) { "RSAPrivateKey 编码无效" }
+        return BigInteger(modulus) to BigInteger(exponent)
+    }
+
+    /** 由私钥还原 RSA 公钥参数：优先使用 CRT 接口，不可用时解析 PKCS#8 编码 */
+    internal fun rsaPublicParams(privateKey: PrivateKey): Pair<BigInteger, BigInteger> {
+        if (privateKey is RSAPrivateCrtKey) {
+            return privateKey.modulus to privateKey.publicExponent
+        }
+        val encoded = privateKey.encoded
+            ?: throw IllegalArgumentException("私钥实现类不提供 PKCS#8 编码，无法生成证书")
+        return rsaPublicParamsFromPkcs8(encoded)
+    }
+
     /**
      * 用 [privateKey]（RSA，由 PKCS#8 解析得到）生成自签证书，返回 PEM 文本。
      *
      * @param validityDays 有效期天数（生效时间提前 1 天，以容忍设备时钟偏差，避免出现“证书尚未生效”）
      */
     fun generatePem(privateKey: PrivateKey, cn: String = "AppSync ADB", validityDays: Int = 3650): String {
-        require(privateKey is RSAPrivateCrtKey) { "只支持 RSA 私钥" }
-        // 根据私钥中的 CRT 参数还原公钥，再导出标准 SubjectPublicKeyInfo（DER）
+        require(privateKey.algorithm.equals("RSA", ignoreCase = true)) { "只支持 RSA 私钥" }
+        // 还原公钥参数后导出标准 SubjectPublicKeyInfo（DER）；
+        // 不依赖私钥实现类是否实现 RSAPrivateCrtKey（部分厂商 ROM 不实现）
+        val (modulus, publicExponent) = rsaPublicParams(privateKey)
         val rsaPub: PublicKey = KeyFactory.getInstance("RSA")
-            .generatePublic(RSAPublicKeySpec(privateKey.modulus, privateKey.publicExponent))
+            .generatePublic(RSAPublicKeySpec(modulus, publicExponent))
         val spki = rsaPub.encoded
 
         val serial = BigInteger(128, SecureRandom()).abs().add(BigInteger.ONE)

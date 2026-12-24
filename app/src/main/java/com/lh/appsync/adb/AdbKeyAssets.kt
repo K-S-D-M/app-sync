@@ -1,11 +1,13 @@
 package com.lh.appsync.adb
 
 import android.content.Context
+import com.lh.appsync.data.AppLogger
 import dadb.AdbKeyPair
 import java.io.File
 import java.security.KeyFactory
 import java.security.PrivateKey
 import java.security.cert.CertificateFactory
+import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
 
@@ -43,6 +45,10 @@ object AdbKeyAssets {
     /**
      * 确保三个密钥文件均存在且相互配套；返回目录。
      * 首次运行（或自旧版本升级）时生成新密钥与证书，并写入标记文件。
+     *
+     * 自愈策略：文件齐全但校验不通过（损坏或不配套）时重新生成；
+     * 仅缺证书或标记时先尝试以现有私钥补发证书，保留已获目标设备授权的密钥，
+     * 补发失败再整体重新生成。避免单次生成失败后每次启动重复崩溃。
      */
     @Synchronized
     private fun ensureFiles(ctx: Context): File {
@@ -52,34 +58,58 @@ object AdbKeyAssets {
         val cert = File(dir, "adbcert.pem")
         val pub = File(dir, "adbkey.pub")
 
-        if (!marker.exists() || !pem.exists() || !pub.exists() || !cert.exists()) {
-            // 删除旧版本从 assets 复制的固定密钥（已公开，必须作废）
-            listOf(pem, cert, pub, marker).forEach { runCatching { it.delete() } }
-
-            // 1) 使用 dadb 内置生成器生成 PKCS8 私钥 PEM 与 ADB 格式公钥
-            AdbKeyPair.generate(pem, pub)
-
-            // 2) 将 dadb 默认写入的 " unknown@unknown" 注释替换为应用名称（仅影响显示，不影响密钥内容）
-            val pubText = pub.readText()
-            pub.writeText(pubText.replace(" unknown@unknown", " AppSync"))
-
-            // 3) 使用新私钥即时签发自签证书
-            val privateKey = parsePrivateKey(pem.readText())
-            cert.writeText(AdbCert.generatePem(privateKey))
-
-            // 4) 自检：证书可被系统解析，且公钥确与该私钥对应，避免不完整文件残留在磁盘
-            val x = cert.inputStream().use {
-                CertificateFactory.getInstance("X.509").generateCertificate(it) as java.security.cert.X509Certificate
+        if (marker.exists() && pem.exists() && pub.exists() && cert.exists()) {
+            if (runCatching { validate(pem, cert, pub) }.isSuccess) return dir
+            AppLogger.w("AdbKey", "现有 ADB 密钥文件校验不通过，重新生成")
+        } else if (pem.exists() && pub.exists()) {
+            // 上次生成中途失败（如证书生成异常）留下的半成品：以现有私钥补发证书
+            val salvaged = runCatching {
+                cert.writeText(AdbCert.generatePem(parsePrivateKey(pem.readText())))
+                validate(pem, cert, pub)
+                marker.writeText("v2")
             }
-            val certPub = x.publicKey
-            val rsaCrt = privateKey as java.security.interfaces.RSAPrivateCrtKey
-            val derived = KeyFactory.getInstance("RSA")
-                .generatePublic(java.security.spec.RSAPublicKeySpec(rsaCrt.modulus, rsaCrt.publicExponent))
-            check(certPub == derived) { "生成的自签证书与私钥不匹配" }
-
-            marker.writeText("v2")
+            if (salvaged.isSuccess) return dir
+            AppLogger.w("AdbKey", "现有 ADB 私钥补发证书失败，重新生成：${salvaged.exceptionOrNull()?.message}")
         }
+
+        // 删除旧版本从 assets 复制的固定密钥（已公开，必须作废）或已损坏的文件
+        listOf(pem, cert, pub, marker).forEach { runCatching { it.delete() } }
+
+        // 1) 使用 dadb 内置生成器生成 PKCS8 私钥 PEM 与 ADB 格式公钥
+        AdbKeyPair.generate(pem, pub)
+
+        // 2) 将 dadb 默认写入的 " unknown@unknown" 注释替换为应用名称（仅影响显示，不影响密钥内容）
+        val pubText = pub.readText()
+        pub.writeText(pubText.replace(" unknown@unknown", " AppSync"))
+
+        // 3) 使用新私钥即时签发自签证书
+        cert.writeText(AdbCert.generatePem(parsePrivateKey(pem.readText())))
+
+        // 4) 自检：证书可被系统解析，且公钥确与该私钥对应，避免不完整文件残留在磁盘
+        validate(pem, cert, pub)
+
+        marker.writeText("v2")
         return dir
+    }
+
+    /**
+     * 校验密钥文件配套性：私钥可解析、证书可解析且其公钥与私钥对应、
+     * dadb 可读取密钥对。任一不满足即抛出异常，由调用方决定自愈方式。
+     * 公钥参数经 AdbCert.rsaPublicParams 还原，不依赖 RSAPrivateCrtKey 实现类。
+     */
+    private fun validate(pem: File, cert: File, pub: File) {
+        val privateKey = parsePrivateKey(pem.readText())
+        val x = cert.inputStream().use {
+            CertificateFactory.getInstance("X.509").generateCertificate(it) as java.security.cert.X509Certificate
+        }
+        val certPub = x.publicKey as? RSAPublicKey
+            ?: throw IllegalStateException("自签证书公钥不是 RSA 公钥")
+        val (modulus, publicExponent) = AdbCert.rsaPublicParams(privateKey)
+        check(certPub.modulus == modulus && certPub.publicExponent == publicExponent) {
+            "生成的自签证书与私钥不匹配"
+        }
+        check(pub.readText().isNotBlank()) { "ADB 公钥文件为空" }
+        AdbKeyPair.read(pem, pub)
     }
 
     /** 解析 PKCS8 PEM 私钥 */
@@ -105,6 +135,14 @@ object AdbKeyAssets {
         cached = m
         return m
     }
+
+    /**
+     * 密钥对的兜底入口：生成或读取失败时记录日志并返回 null，调用方降级为
+     * ADB 功能不可用，避免密钥问题导致应用启动崩溃。下次启动将再次尝试自愈。
+     */
+    fun keyPairOrNull(ctx: Context): AdbKeyPair? = runCatching { keyPair(ctx) }
+        .onFailure { AppLogger.e("AdbKey", "ADB 密钥初始化失败，相关功能暂不可用：${it.message}") }
+        .getOrNull()
 
     /** 供 dadb 使用的密钥对（私钥与 Android 格式公钥）；所有连接均须使用该密钥对，否则设备将持续返回 AUTH 并重试 */
     fun keyPair(ctx: Context): AdbKeyPair {

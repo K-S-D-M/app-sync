@@ -165,6 +165,27 @@ class LogicTests {
         assertFalse(cert.notAfter.before(cert.notBefore))
     }
 
+    // ---------- 非 CRT 私钥：部分厂商 ROM 解析 PKCS#8 后不实现 RSAPrivateCrtKey，
+    // 须能直接从编码解析公钥参数，且证书生成不因此崩溃 ----------
+    @Test
+    fun rsaPublicParamsFromPkcs8() {
+        val kp = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.genKeyPair()
+        val crt = kp.private as RSAPrivateCrtKey
+        val (modulus, exponent) = AdbCert.rsaPublicParamsFromPkcs8(kp.private.encoded)
+        assertEquals(crt.modulus, modulus)
+        assertEquals(crt.publicExponent, exponent)
+
+        // 模拟厂商 ROM 的非 CRT 私钥实现：仅暴露算法与 PKCS#8 编码
+        val nonCrt = object : java.security.PrivateKey {
+            override fun getAlgorithm() = "RSA"
+            override fun getFormat() = "PKCS#8"
+            override fun getEncoded() = kp.private.encoded
+        }
+        val (m2, e2) = AdbCert.rsaPublicParams(nonCrt)
+        assertEquals(crt.modulus, m2)
+        assertEquals(crt.publicExponent, e2)
+    }
+
     // ---------- 本机自连 ADB 候选端点：仅保留本机地址，按优先级去重 ----------
     @Test
     fun selfAdbCandidatesOnlySelfHosts() {
