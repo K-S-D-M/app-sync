@@ -2,13 +2,16 @@ package com.lh.appsync
 
 import com.lh.appsync.adb.AdbCert
 import com.lh.appsync.adb.LanScanner
+import com.lh.appsync.adb.AdbMdns
 import com.lh.appsync.adb.NetCheck
+import com.lh.appsync.adb.SelfAdb
 import com.lh.appsync.adb.Spake2
 import com.lh.appsync.adb.WirelessDebugQr
 import com.lh.appsync.data.AppEntry
 import com.lh.appsync.data.AppLogger
 import com.lh.appsync.data.DeviceCompare
 import com.lh.appsync.data.InstallFailures
+import com.lh.appsync.data.TargetDevice
 import java.io.ByteArrayInputStream
 import java.security.KeyPairGenerator
 import java.security.cert.CertificateFactory
@@ -159,5 +162,32 @@ class LogicTests {
         cert.verify(kp.public) // 使用公钥验证签名，未抛出异常即视为通过
         assertTrue(cert.subjectX500Principal.name.contains("CN=AppSync ADB"))
         assertFalse(cert.notAfter.before(cert.notBefore))
+    }
+
+    // ---------- 本机自连 ADB 候选端点：仅保留本机地址，按优先级去重 ----------
+    @Test
+    fun selfAdbCandidatesOnlySelfHosts() {
+        val own = setOf("192.168.1.10")
+        val devices = listOf(
+            TargetDevice(id = "a", name = "其他设备", host = "192.168.1.20", port = 41001),
+            TargetDevice(id = "b", name = "本机条目", host = "192.168.1.10", port = 41002)
+        )
+        val mdns = listOf(
+            AdbMdns.Svc("adb-other", "192.168.1.20", 41003),
+            AdbMdns.Svc("adb-self", "192.168.1.10", 41004)
+        )
+        val result = SelfAdb.candidates(SelfAdb.Endpoint("192.168.1.10", 41000), devices, mdns, own)
+        assertEquals(
+            listOf(
+                SelfAdb.Endpoint("192.168.1.10", 41000),
+                SelfAdb.Endpoint("192.168.1.10", 41002),
+                SelfAdb.Endpoint("192.168.1.10", 41004),
+                SelfAdb.Endpoint("127.0.0.1", 5555),
+                SelfAdb.Endpoint("192.168.1.10", 5555)
+            ),
+            result
+        )
+        assertTrue(SelfAdb.isSelfHost("127.0.0.1", own))
+        assertFalse(SelfAdb.isSelfHost("192.168.1.20", own))
     }
 }

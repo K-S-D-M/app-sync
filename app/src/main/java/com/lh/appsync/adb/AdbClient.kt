@@ -41,8 +41,8 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
     )
 
     /** 连接并完成握手，返回设备信息；失败时抛出异常 */
-    suspend fun connect(host: String, port: Int = 5555): DeviceInfo = withContext(Dispatchers.IO) {
-        val dadb = make(host, port, 8000, 15000)
+    suspend fun connect(host: String, port: Int = 5555, connectTimeoutMs: Int = 8000): DeviceInfo = withContext(Dispatchers.IO) {
+        val dadb = make(host, port, connectTimeoutMs, 15000)
         try {
             val model = dadb.shell("getprop ro.product.model").output.trim()
             val ver = dadb.shell("getprop ro.build.version.release").output.trim()

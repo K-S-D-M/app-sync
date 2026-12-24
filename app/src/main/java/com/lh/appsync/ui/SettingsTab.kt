@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lh.appsync.BuildConfig
+import com.lh.appsync.adb.LanScanner
 import com.lh.appsync.R
 import com.lh.appsync.data.AppLanguage
 import com.lh.appsync.data.AppUpdate
@@ -116,6 +117,9 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
     val mode by vm.themeMode.collectAsState()
     val language by vm.language.collectAsState()
     val ignoredApps by vm.ignoredApps.collectAsState()
+    val selfAdbEndpoint by vm.selfAdbEndpoint.collectAsState()
+    val selfAdbBusy by vm.selfAdbBusy.collectAsState()
+    var showSelfPairDialog by remember { mutableStateOf(false) }
     val allApps by vm.apps.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -259,6 +263,83 @@ fun SettingsTab(vm: SyncViewModel, onBack: () -> Unit, onHelp: () -> Unit = {}, 
                     TextButton(onClick = { vm.clearIgnoredApps() }) { Text(stringResource(R.string.settings_ignored_clear)) }
                 }
             }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text(stringResource(R.string.settings_self_adb_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(8.dp))
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    stringResource(R.string.settings_self_adb_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (selfAdbEndpoint != null) {
+                        stringResource(R.string.settings_self_adb_status_paired, selfAdbEndpoint!!.host, selfAdbEndpoint!!.port)
+                    } else {
+                        stringResource(R.string.settings_self_adb_status_unpaired)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    Button(onClick = { showSelfPairDialog = true }, enabled = !selfAdbBusy) {
+                        Text(stringResource(R.string.settings_self_adb_pair_button))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    OutlinedButton(onClick = { vm.checkSelfAdb() }, enabled = !selfAdbBusy) {
+                        Text(stringResource(R.string.settings_self_adb_check_button))
+                    }
+                }
+            }
+        }
+
+        if (showSelfPairDialog) {
+            val ownIp = remember { LanScanner.inspect(ctx).wifiIp.orEmpty() }
+            var address by remember { mutableStateOf(if (ownIp.isNotBlank()) "$ownIp:" else "") }
+            var code by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showSelfPairDialog = false },
+                title = { Text(stringResource(R.string.settings_self_adb_dialog_title)) },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = address,
+                            onValueChange = { address = it },
+                            label = { Text(stringResource(R.string.settings_self_adb_address_label)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = code,
+                            onValueChange = { code = it.filter { c -> c.isDigit() }.take(6) },
+                            label = { Text(stringResource(R.string.settings_self_adb_code_label)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(
+                            onClick = {
+                                showSelfPairDialog = false
+                                vm.pairSelf(address, code)
+                            },
+                            enabled = code.length == 6 && address.isNotBlank()
+                        ) { Text(stringResource(R.string.settings_self_adb_pair_button)) }
+                        TextButton(onClick = { showSelfPairDialog = false }) {
+                            Text(stringResource(R.string.common_cancel))
+                        }
+                    }
+                },
+                dismissButton = {}
+            )
         }
 
         Spacer(Modifier.height(24.dp))

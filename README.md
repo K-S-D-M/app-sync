@@ -44,7 +44,7 @@
 - **对比页**：读取目标设备的第三方应用版本，并与本机逐项对比（本机版本较新、仅本机安装、目标设备版本较新、
   仅目标设备安装）；顶部搜索框可按应用名称或包名过滤，筛选标签仅勾选搜索结果中的对应项，并可一键勾选某一类差异，
   **已勾选项自动排列至列表顶部，列表同时滚动至顶部**；
-  支持推送与反向拉回（通过目标设备的 `pm path` 拉取 APK，再交由系统安装器确认安装）。
+  支持推送与反向拉回（通过目标设备的 `pm path` 拉取 APK 后安装至本机：本机已完成无线调试自配对时经本机 ADB 静默安装，未配对时交由系统安装器逐个确认）。
 - **历史页**：记录每次推送与拉回的结果及中文失败原因，最多保留 500 条。
 - **设置**：主题可选择跟随系统、浅色或深色；提供使用引导页与诊断功能（运行日志查看、筛选与导出）；**Agent 外部接口**（局域网 HTTP 服务，供外部 AI Agent 调用同步能力，详见 [AGENT_API.md](AGENT_API.md)）；**手机本地 CLI**（`cli/appsync`，可在 Termux 中通过命令行完成全部操作，见 [CLI.md](CLI.md)）；**关于**（项目主页 https://github.com/K-S-D-M/app-sync 与「检查更新」；联网对比 GitHub Releases 最新版本，发现新版本后可直接在应用内下载安装，或前往发布页手动下载；检查与下载均支持 GitHub 直连，并可在失败时自动回退至国内镜像）。
 - **同步期间保持运行**：同步与拉回期间启动前台服务（通知栏显示进度），并启用 WakeLock 与 Wi-Fi 锁，
@@ -60,7 +60,9 @@
      并读取实际错误信息文本，用于归类失败原因（签名不一致、版本降级、空间不足、ABI 不兼容等）；
 4. 每次安装结果均写入「历史」；出现签名冲突时可选择「卸载并重新安装」（**将清空目标设备上该应用的数据**，
    对话框中设有明确警告，**30 秒内未确认则默认跳过重新安装**，不改动目标设备上的原有应用，也不影响其他设备的同步）；
-5. 对比页支持反向拉回：本机通过目标设备的 `pm path` 获取 APK 路径，拉取 APK 后提交至系统 `PackageInstaller`，由系统对话框确认安装。
+5. 对比页支持反向拉回：本机通过目标设备的 `pm path` 获取 APK 路径并拉取 APK（含 split APK）。
+   在「设置 → 拉回静默安装」中用系统无线调试配对码将本机与自身配对一次后，拉回经本机 ADB 静默安装，
+   不再逐个弹出确认对话框；未配对或本机 ADB 不可达时回退至系统 `PackageInstaller`，由系统对话框确认安装。
 
 > 注意：`-r` 仅支持覆盖安装，**不支持降级安装**（系统返回 `INSTALL_FAILED_VERSION_DOWNGRADE`）；
 > 如需降级，必须先卸载目标设备上的应用再重新安装，原有数据将被清空。
@@ -127,6 +129,7 @@ app/src/main/java/com/lh/appsync/
   adb/AdbKeyAssets.kt       ADB 密钥管理（运行时生成、旧密钥作废）
   adb/AdbCert.kt            自签名 X.509 证书生成器（纯 JVM）
   adb/AdbMdns.kt            mDNS 发现无线调试配对与连接端口
+  adb/SelfAdb.kt            本机自连 ADB 发现（拉回静默安装）
   adb/WirelessPairing.kt    SPAKE2 与 AES-GCM 配对协议
   adb/Spake2.java           Ed25519 群上的 SPAKE2 实现
   adb/WirelessDebugPairing.kt  配对二维码解析
@@ -194,7 +197,9 @@ local network — no account, no cloud, no third-party server.
 - Compare page: diff by versionCode; a search box filters by app name or package name and
   chips only select matching results; one-tap chips select a category, **checked items
   move to the top of the list and the list scrolls back to the top**; push newer local
-  apps or pull newer remote apps back through the system installer.
+  apps or pull newer remote apps back. Pull-back installs silently over this device's own
+  wireless-debugging ADB after a one-time self-pairing (Settings → Silent install for
+  pull-back); otherwise it falls back to the system installer confirmation dialog.
 - Foreground service, WakeLock, and Wi-Fi lock, with keep-screen-on during sync.
 - History (max 500), runtime logs (filter / clear / export), theme settings, and an
   on-device Agent HTTP API + local `appsync` CLI covering every operation (see `AGENT_API.md`, `CLI.md`).

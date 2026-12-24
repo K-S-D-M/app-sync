@@ -7,8 +7,9 @@ import android.content.pm.PackageInstaller
 import java.io.File
 
 /**
- * 将从目标设备拉回的 APK 安装至本设备。
+ * 将从目标设备拉回的 APK 安装至本设备（手动确认路径）。
  * 使用 PackageInstaller 会话，系统将显示安装确认对话框（Android 内置行为；本应用不申请安装权限）。
+ * 本机已完成无线调试自配对时，拉回优先经本机 ADB 静默安装（见 adb/SelfAdb.kt），不经过此处。
  */
 object LocalInstaller {
 

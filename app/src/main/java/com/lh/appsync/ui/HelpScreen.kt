@@ -80,6 +80,7 @@ fun HelpScreen(onBack: () -> Unit) {
                         stringResource(R.string.settings_help_compare_chips),
                         stringResource(R.string.settings_help_compare_reorder),
                         stringResource(R.string.settings_help_compare_direction),
+                        stringResource(R.string.settings_help_compare_silent_install),
                         stringResource(R.string.settings_help_compare_mixed)
                     )
                 )

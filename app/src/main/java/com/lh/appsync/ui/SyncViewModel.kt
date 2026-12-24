@@ -8,6 +8,7 @@ import com.lh.appsync.adb.AdbClient
 import com.lh.appsync.adb.AdbKeyAssets
 import com.lh.appsync.adb.AdbMdns
 import com.lh.appsync.adb.LanScanner
+import com.lh.appsync.adb.SelfAdb
 import com.lh.appsync.adb.WirelessDebugQr
 import com.lh.appsync.adb.WirelessPairing
 import com.lh.appsync.data.AppEntry
@@ -191,6 +192,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     private val _pullProgress = MutableStateFlow<String?>(null)
     val pullProgress: StateFlow<String?> = _pullProgress.asStateFlow()
 
+    /** 本机自连 ADB 端点（拉回静默安装）；为 null 时尚未配对或未检测 */
+    private val _selfAdbEndpoint = MutableStateFlow<SelfAdb.Endpoint?>(null)
+    val selfAdbEndpoint: StateFlow<SelfAdb.Endpoint?> = _selfAdbEndpoint.asStateFlow()
+
+    /** 正在配对本机或检测本机 ADB 连接 */
+    private val _selfAdbBusy = MutableStateFlow(false)
+    val selfAdbBusy: StateFlow<Boolean> = _selfAdbBusy.asStateFlow()
+
     init {
         viewModelScope.launch {
             _themeMode.value = store.loadThemeMode()
@@ -198,6 +207,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _devices.value = store.loadDevices()
             _history.value = store.loadHistory()
             _ignoredApps.value = store.loadExcluded()
+            _selfAdbEndpoint.value = store.loadSelfAdbEndpoint()?.let { SelfAdb.Endpoint(it.first, it.second) }
         }
         refreshApps(rescan = true)
         viewModelScope.launch {
@@ -233,31 +243,102 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             SystemNotifier.notifyFailure(getApplication(), L10n.get(R.string.sync_pull_install_failed_title), ev.packageName, rawMsg)
         }
         viewModelScope.launch {
-            // 安装完成后重新扫描一次本设备应用，以获取刚安装的版本，确保历史记录准确
-            // （旧逻辑使用安装前列表，仅目标设备已安装的应用会被记录为 versionCode=0）
-            val local = withContext(Dispatchers.IO) {
-                scanner.scan(AppFilter.THIRD_PARTY).firstOrNull { it.packageName == ev.packageName }
-            } ?: _apps.value.firstOrNull { it.packageName == ev.packageName }
-            val label = local?.label ?: ev.packageName
-            val msg = if (ok) L10n.get(R.string.sync_pull_install_success_history) else InstallFailures.shortText(rawMsg).ifBlank { L10n.get(R.string.sync_install_failed_status, ev.status) }
-            val rec = SyncRecord(
-                id = UUID.randomUUID().toString(),
-                timestamp = System.currentTimeMillis(),
-                deviceId = dev.id, deviceName = dev.name,
-                packageName = ev.packageName, appLabel = label,
-                versionName = local?.versionName ?: "", versionCode = local?.versionCode ?: 0L,
-                success = ok, message = msg
-            )
-            store.appendHistory(listOf(rec))
-            _history.value = store.loadHistory()
-            _ignoredApps.value = store.loadExcluded()
-            _toast.value = if (ok) L10n.get(R.string.sync_installed_from_peer, label) else L10n.get(R.string.sync_label_message, label, msg)
-            if (ok) refreshApps(rescan = false)
+            recordPullResult(dev, ev.packageName, ok, rawMsg, ev.status)
 
             // 全部拉回结果返回后，再刷新一次对比页
             pendingPullResults = (pendingPullResults - 1).coerceAtLeast(0)
             if (pendingPullResults == 0) {
                 pullDevice?.let { d -> if (_compareDevice.value?.id == d.id) openCompare(d) }
+            }
+        }
+    }
+
+    /** 记录一次拉回安装结果（静默安装与系统安装器共用）：写入历史并提示 */
+    private suspend fun recordPullResult(dev: TargetDevice, pkg: String, ok: Boolean, rawMsg: String, status: Int = 0) {
+        // 安装完成后重新扫描一次本设备应用，以获取刚安装的版本，确保历史记录准确
+        val local = withContext(Dispatchers.IO) {
+            scanner.scan(AppFilter.THIRD_PARTY).firstOrNull { it.packageName == pkg }
+        } ?: _apps.value.firstOrNull { it.packageName == pkg }
+        val label = local?.label ?: pkg
+        val msg = if (ok) L10n.get(R.string.sync_pull_install_success_history) else InstallFailures.shortText(rawMsg).ifBlank { L10n.get(R.string.sync_install_failed_status, status) }
+        val rec = SyncRecord(
+            id = UUID.randomUUID().toString(),
+            timestamp = System.currentTimeMillis(),
+            deviceId = dev.id, deviceName = dev.name,
+            packageName = pkg, appLabel = label,
+            versionName = local?.versionName ?: "", versionCode = local?.versionCode ?: 0L,
+            success = ok, message = msg
+        )
+        store.appendHistory(listOf(rec))
+        _history.value = store.loadHistory()
+        _ignoredApps.value = store.loadExcluded()
+        _toast.value = if (ok) L10n.get(R.string.sync_installed_from_peer, label) else L10n.get(R.string.sync_label_message, label, msg)
+        if (ok) refreshApps(rescan = false)
+    }
+
+    /** 解析当前可用的本机 ADB 端点并持久化（端口变化后自动更新）；不可用时返回 null */
+    private suspend fun resolveSelfAdb(): SelfAdb.Endpoint? {
+        val ctx = getApplication<Application>()
+        val saved = _selfAdbEndpoint.value
+            ?: store.loadSelfAdbEndpoint()?.let { SelfAdb.Endpoint(it.first, it.second) }
+        val ep = SelfAdb.resolve(ctx, adb, saved, _devices.value) ?: return null
+        if (ep != saved) {
+            _selfAdbEndpoint.value = ep
+            store.saveSelfAdbEndpoint(ep.host, ep.port)
+        }
+        return ep
+    }
+
+    /** 设置页「检测连接」：验证本机 ADB 是否可达 */
+    fun checkSelfAdb() {
+        if (_selfAdbBusy.value) return
+        _selfAdbBusy.value = true
+        viewModelScope.launch {
+            try {
+                val ep = resolveSelfAdb()
+                _toast.value = if (ep != null) {
+                    L10n.get(R.string.settings_self_adb_check_ok, ep.host, ep.port)
+                } else {
+                    L10n.get(R.string.settings_self_adb_check_failed)
+                }
+            } finally {
+                _selfAdbBusy.value = false
+            }
+        }
+    }
+
+    /**
+     * 设置页「配对本机」：使用系统无线调试「使用配对码配对设备」显示的地址与 6 位配对码，
+     * 将本应用的 ADB 密钥写入本机白名单；配对后发现连接端点并保存，拉回即可静默安装。
+     */
+    fun pairSelf(address: String, code: String) {
+        if (_selfAdbBusy.value) return
+        val host = address.trim().substringBeforeLast(':', "")
+        val port = address.trim().substringAfterLast(':', "").toIntOrNull()
+        if (host.isBlank() || port == null || port !in 1..65535) {
+            _toast.value = L10n.get(R.string.settings_self_adb_address_invalid)
+            return
+        }
+        _selfAdbBusy.value = true
+        _toast.value = L10n.get(R.string.settings_self_adb_pairing)
+        viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val result = withContext(Dispatchers.IO) { WirelessPairing.pair(ctx, host, port, code) }
+                if (!result.ok) {
+                    _toast.value = result.message
+                    return@launch
+                }
+                val ep = resolveSelfAdb()
+                _toast.value = if (ep != null) {
+                    L10n.get(R.string.settings_self_adb_pair_success)
+                } else {
+                    L10n.get(R.string.settings_self_adb_pair_no_endpoint)
+                }
+            } catch (e: Exception) {
+                _toast.value = e.message ?: e.javaClass.simpleName
+            } finally {
+                _selfAdbBusy.value = false
             }
         }
     }
@@ -603,11 +684,23 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 拉回：通过目标设备的 pm path 获取路径，将 APK 拉回至缓存，再提交至本设备安装程序（由系统对话框确认） */
+    /**
+     * 拉回：通过目标设备的 pm path 获取路径，将 APK 拉回至缓存后安装至本机。
+     * 本机已完成无线调试自配对时经本机 ADB 静默安装（含 split APK），无需逐个确认；
+     * 无法自连时回退至系统安装器，由系统对话框逐个确认。
+     * 静默安装因传输或连接原因失败时亦回退至系统安装器；包管理器的明确拒绝
+     * （如签名冲突、版本降级）手动安装同样无法解决，仅显示失败原因，不重复提交。
+     */
     private suspend fun pullFromDevice(device: TargetDevice, pkgs: List<String>) {
         pullDevice = device
         val ctx = getApplication<Application>()
         var submitted = 0
+        var silentOk = 0
+        // 整个批次仅解析一次本机端点，避免每个应用重复发现
+        val selfEp = runCatching { resolveSelfAdb() }.getOrNull()
+        if (selfEp == null) {
+            AppLogger.i("SelfAdb", "本机 ADB 不可达，拉回回退至系统安装器手动确认")
+        }
         pkgs.forEach { pkg ->
             if (engine.isStopRequested()) return@forEach
             try {
@@ -623,9 +716,45 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     SyncService.update(ctx, L10n.get(R.string.sync_pull_progress, pkg, bytes.describe()))
                 }
                 _pullProgress.value = null
-                LocalInstaller.install(ctx, pkg, files)
-                submitted++
-                // 会话已提交（系统已将 APK 复制至安装会话），缓存中的副本可立即清除，避免长期占用空间
+                var installedSilently = false
+                if (selfEp != null) {
+                    try {
+                        _pullProgress.value = L10n.get(R.string.sync_pull_silent_installing, pkg)
+                        SyncService.update(ctx, L10n.get(R.string.sync_pull_silent_installing, pkg))
+                        adb.install(selfEp.host, selfEp.port, files)
+                        installedSilently = true
+                        silentOk++
+                        recordPullResult(device, pkg, ok = true, rawMsg = "")
+                    } catch (e: Exception) {
+                        val msg = e.message ?: e.javaClass.simpleName
+                        AppLogger.w("SelfAdb", "静默安装失败 $pkg：$msg")
+                        if (msg.contains("INSTALL_FAILED")) {
+                            // 包管理器明确拒绝：显示失败原因，不再提交系统安装器重复失败
+                            showFailureNotice(
+                                SyncEngine.FailureNotice(
+                                    appLabel = pkg,
+                                    packageName = pkg,
+                                    deviceId = device.id,
+                                    deviceName = device.name,
+                                    rawMessage = msg,
+                                    info = InstallFailures.classify(msg)
+                                )
+                            )
+                            SystemNotifier.notifyFailure(ctx, L10n.get(R.string.sync_pull_install_failed_title), pkg, msg)
+                            recordPullResult(device, pkg, ok = false, rawMsg = msg)
+                            installedSilently = true // 已处理完毕，不回退手动安装
+                        } else {
+                            _toast.value = L10n.get(R.string.sync_pull_silent_failed_fallback)
+                        }
+                    } finally {
+                        _pullProgress.value = null
+                    }
+                }
+                if (!installedSilently) {
+                    LocalInstaller.install(ctx, pkg, files)
+                    submitted++
+                }
+                // 安装已完成或会话已提交（系统已将 APK 复制至安装会话），缓存副本可立即清除
                 runCatching { dir.deleteRecursively() }
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
@@ -643,8 +772,15 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         pendingPullResults = submitted
-        if (submitted > 0) {
-            _toast.value = L10n.quantity(R.plurals.sync_submitted_for_install, submitted)
+        _toast.value = when {
+            submitted > 0 && selfEp == null ->
+                L10n.quantity(R.plurals.sync_submitted_for_install, submitted) + "\n" + L10n.get(R.string.sync_pull_manual_hint)
+            submitted > 0 -> L10n.quantity(R.plurals.sync_submitted_for_install, submitted)
+            silentOk > 0 -> L10n.get(R.string.sync_pull_silent_done, silentOk)
+            else -> _toast.value
+        }
+        if (submitted == 0 && silentOk > 0 && _compareDevice.value?.id == device.id) {
+            openCompare(device)
         }
     }
 

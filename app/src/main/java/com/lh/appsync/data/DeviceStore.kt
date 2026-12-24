@@ -19,6 +19,19 @@ class DeviceStore(private val context: Context) {
     private val KEY_THEME = stringPreferencesKey("theme_mode")
     private val KEY_LANGUAGE = stringPreferencesKey("app_language")
     private val KEY_EXCLUDED = stringPreferencesKey("pending_excluded")
+    private val KEY_SELF_ADB = stringPreferencesKey("self_adb_endpoint")
+
+    /** 本机自连 ADB 端点（host:port），用于拉回后静默安装；未配对时为 null */
+    suspend fun loadSelfAdbEndpoint(): Pair<String, Int>? {
+        val raw = context.dataStore.data.first()[KEY_SELF_ADB] ?: return null
+        val host = raw.substringBeforeLast(':', "")
+        val port = raw.substringAfterLast(':', "").toIntOrNull() ?: return null
+        return if (host.isNotBlank() && port in 1..65535) host to port else null
+    }
+
+    suspend fun saveSelfAdbEndpoint(host: String, port: Int) {
+        context.dataStore.edit { it[KEY_SELF_ADB] = "$host:$port" }
+    }
 
     suspend fun loadThemeMode(): ThemeMode {
         val raw = context.dataStore.data.first()[KEY_THEME] ?: return ThemeMode.SYSTEM
