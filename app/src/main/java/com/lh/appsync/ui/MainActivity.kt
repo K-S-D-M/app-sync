@@ -164,6 +164,7 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                         Spacer(Modifier.width(10.dp))
                     }
                     Text(msg, Modifier.weight(1f))
+                }
             },
             confirmButton = { TextButton(onClick = { vm.dismissPairMessage() }) { Text(stringResource(R.string.sync_ok)) } }
         )
