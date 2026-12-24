@@ -101,7 +101,7 @@
     <string name="devices_cd_edit">編輯名稱/IP</string>
     <string name="devices_cd_delete">刪除</string>
     <string name="devices_delete_title">刪除裝置</string>
-    <string name="devices_delete_body">確定從裝置列表中刪除「%1$s」嗎？之後可以重新加入。</string>
+    <string name="devices_delete_body">確定從裝置列表中刪除「%1$s」（%2$s:%3$d）嗎？之後可以重新加入。</string>
     <string name="devices_test_connection">測試連線</string>
     <string name="devices_compare_apps">對比應用</string>
     <string name="devices_net_checking">正在檢測當前網路…</string>
@@ -384,6 +384,7 @@
     <string name="sync_hotspot_host_name">熱點主機 %1$s</string>
     <string name="sync_device_name">裝置 %1$s</string>
     <string name="sync_device_added">已新增 %1$s</string>
+    <string name="sync_device_address_updated">已將 %1$s 的地址更新為 %2$s</string>
     <string name="sync_no_new_devices_to_add">無可新增的新裝置</string>
     <plurals name="sync_available_devices_added">
         <item quantity="one">已新增 %1$d 臺可用裝置</item>

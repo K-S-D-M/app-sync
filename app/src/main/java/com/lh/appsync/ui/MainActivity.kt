@@ -218,7 +218,6 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     actionIconContentColor = scheme.onSurfaceVariant
                 ),
                 actions = {
-                    IconButton(onClick = { showLogs = true }) { Icon(Icons.Default.Article, stringResource(R.string.tab_cd_run_logs)) }
                     IconButton(onClick = { showHelp = true }) { Icon(Icons.Default.HelpOutline, stringResource(R.string.tab_cd_help)) }
                     IconButton(onClick = { tab = 3 }) { Icon(Icons.Default.Settings, stringResource(R.string.tab_cd_settings)) }
                 }

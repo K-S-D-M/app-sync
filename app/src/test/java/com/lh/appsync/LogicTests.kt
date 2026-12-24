@@ -10,6 +10,7 @@ import com.lh.appsync.adb.WirelessDebugQr
 import com.lh.appsync.data.AppEntry
 import com.lh.appsync.data.AppLogger
 import com.lh.appsync.data.DeviceCompare
+import com.lh.appsync.data.DeviceIdentity
 import com.lh.appsync.data.InstallFailures
 import com.lh.appsync.data.TargetDevice
 import java.io.ByteArrayInputStream
@@ -189,5 +190,48 @@ class LogicTests {
         )
         assertTrue(SelfAdb.isSelfHost("127.0.0.1", own))
         assertFalse(SelfAdb.isSelfHost("192.168.1.20", own))
+    }
+
+    // ---------- 设备身份去重：同一设备多地址合并、同名标签区分 ----------
+    @Test
+    fun mergeDuplicateDevicesByAndroidId() {
+        val older = TargetDevice(
+            id = "a", name = "Phone", host = "192.168.1.20", model = "M1",
+            lastConnected = 100L, androidId = "aid-1"
+        )
+        val newer = TargetDevice(
+            id = "b", name = "Phone", host = "10.0.0.20",
+            lastConnected = 200L, androidId = "aid-1"
+        )
+        val other = TargetDevice(id = "c", name = "Tablet", host = "192.168.1.30", androidId = "aid-2")
+        val merged = DeviceIdentity.mergeDuplicates(listOf(older, other, newer))
+        assertEquals(2, merged.size)
+        // 保留最近连接的地址，元数据由旧记录补齐，顺序保持首次出现位置
+        assertEquals("10.0.0.20", merged[0].host)
+        assertEquals("M1", merged[0].model)
+        assertEquals("Tablet", merged[1].name)
+    }
+
+    @Test
+    fun mergeKeepsDevicesWithoutIdentity() {
+        // 无稳定标识的同名记录不强行合并，避免误并同型号的不同设备
+        val a = TargetDevice(id = "a", name = "Phone", host = "192.168.1.20")
+        val b = TargetDevice(id = "b", name = "Phone", host = "192.168.2.20")
+        assertEquals(2, DeviceIdentity.mergeDuplicates(listOf(a, b)).size)
+        assertFalse(DeviceIdentity.isSameDevice(a, b))
+    }
+
+    @Test
+    fun displayLabelDisambiguatesSameName() {
+        val a = TargetDevice(id = "a", name = "Phone", host = "192.168.1.20")
+        val b = TargetDevice(id = "b", name = "Phone", host = "172.16.0.20")
+        val c = TargetDevice(id = "c", name = "Tablet", host = "192.168.1.30")
+        val all = listOf(a, b, c)
+        // 尾段相同则附末两段；名称唯一时不附尾段
+        assertEquals("Phone · .1.20", DeviceIdentity.displayLabel(a, all))
+        assertEquals("Phone · .0.20", DeviceIdentity.displayLabel(b, all))
+        assertEquals("Tablet", DeviceIdentity.displayLabel(c, all))
+        val d = TargetDevice(id = "d", name = "Phone", host = "192.168.1.21")
+        assertEquals("Phone · .21", DeviceIdentity.displayLabel(d, listOf(a, d)))
     }
 }

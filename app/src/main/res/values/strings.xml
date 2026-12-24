@@ -101,7 +101,7 @@
     <string name="devices_cd_edit">Edit name/IP</string>
     <string name="devices_cd_delete">Delete</string>
     <string name="devices_delete_title">Delete device</string>
-    <string name="devices_delete_body">Delete “%1$s” from the device list? You can add it again later.</string>
+    <string name="devices_delete_body">Delete “%1$s” (%2$s:%3$d) from the device list? You can add it again later.</string>
     <string name="devices_test_connection">Test connection</string>
     <string name="devices_compare_apps">Compare apps</string>
     <string name="devices_net_checking">Checking current network…</string>
@@ -384,6 +384,7 @@
     <string name="sync_hotspot_host_name">Hotspot host %1$s</string>
     <string name="sync_device_name">Device %1$s</string>
     <string name="sync_device_added">Added %1$s</string>
+    <string name="sync_device_address_updated">Updated the address of %1$s to %2$s</string>
     <string name="sync_no_new_devices_to_add">No new devices are available to add</string>
     <plurals name="sync_available_devices_added">
         <item quantity="one">Added %1$d available device</item>

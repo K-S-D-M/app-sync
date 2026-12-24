@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.lh.appsync.R
 import com.lh.appsync.adb.LanScanner
 import com.lh.appsync.adb.NetCheck
+import com.lh.appsync.data.DeviceIdentity
 import com.lh.appsync.data.L10n
 import com.lh.appsync.data.TargetDevice
 
@@ -81,7 +82,7 @@ fun DevicesTab(vm: SyncViewModel) {
                         Icon(Icons.Default.Smartphone, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(d.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(DeviceIdentity.displayLabel(d, devices), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text(
                                 if (d.model.isNotBlank() || d.marketName.isNotBlank()) {
                                     val title = d.marketName.ifBlank { d.model }
@@ -343,7 +344,7 @@ fun DevicesTab(vm: SyncViewModel) {
         AlertDialog(
             onDismissRequest = { deleteDevice = null },
             title = { Text(stringResource(R.string.devices_delete_title)) },
-            text = { Text(stringResource(R.string.devices_delete_body, d.name)) },
+            text = { Text(stringResource(R.string.devices_delete_body, d.name, d.host, d.port)) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.removeDevice(d.id)

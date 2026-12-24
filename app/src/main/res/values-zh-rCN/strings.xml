@@ -101,7 +101,7 @@
     <string name="devices_cd_edit">编辑名称/IP</string>
     <string name="devices_cd_delete">删除</string>
     <string name="devices_delete_title">删除设备</string>
-    <string name="devices_delete_body">确定从设备列表中删除“%1$s”吗？之后可以重新添加。</string>
+    <string name="devices_delete_body">确定从设备列表中删除“%1$s”（%2$s:%3$d）吗？之后可以重新添加。</string>
     <string name="devices_test_connection">测试连接</string>
     <string name="devices_compare_apps">对比应用</string>
     <string name="devices_net_checking">正在检测当前网络…</string>
@@ -384,6 +384,7 @@
     <string name="sync_hotspot_host_name">热点主机 %1$s</string>
     <string name="sync_device_name">设备 %1$s</string>
     <string name="sync_device_added">已添加 %1$s</string>
+    <string name="sync_device_address_updated">已将 %1$s 的地址更新为 %2$s</string>
     <string name="sync_no_new_devices_to_add">无可添加的新设备</string>
     <plurals name="sync_available_devices_added">
         <item quantity="one">已添加 %1$d 台可用设备</item>

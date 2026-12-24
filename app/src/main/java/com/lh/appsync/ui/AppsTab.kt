@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lh.appsync.R
 import com.lh.appsync.data.AppEntry
+import com.lh.appsync.data.DeviceIdentity
 import com.lh.appsync.sync.ByteProgress
 
 @Composable
@@ -201,7 +202,7 @@ fun AppsTab(vm: SyncViewModel) {
                             FilterChip(
                                 selected = d.id in selectedDeviceIds,
                                 onClick = { vm.toggleDeviceSelected(d.id) },
-                                label = { Text(d.name) }
+                                label = { Text(DeviceIdentity.displayLabel(d, enabledDevices)) }
                             )
                         }
                         if (selectedDeviceIds.isNotEmpty()) {

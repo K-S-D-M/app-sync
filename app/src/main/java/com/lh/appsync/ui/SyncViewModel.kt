@@ -17,6 +17,7 @@ import com.lh.appsync.data.AppLogger
 import com.lh.appsync.data.AppScanner2
 import com.lh.appsync.data.ConflictRegistry
 import com.lh.appsync.data.DeviceCompare
+import com.lh.appsync.data.DeviceIdentity
 import com.lh.appsync.data.DeviceStore
 import com.lh.appsync.data.InstallFailures
 import com.lh.appsync.data.L10n
@@ -204,7 +205,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _themeMode.value = store.loadThemeMode()
             _language.value = store.loadLanguage()
-            _devices.value = store.loadDevices()
+            val loaded = store.loadDevices()
+            // 合并同一设备在不同网络下产生的重复记录（以稳定身份标识判定）
+            val merged = DeviceIdentity.mergeDuplicates(loaded)
+            _devices.value = merged
+            if (merged.size != loaded.size) store.saveDevices(merged)
             _history.value = store.loadHistory()
             _ignoredApps.value = store.loadExcluded()
             _selfAdbEndpoint.value = store.loadSelfAdbEndpoint()?.let { SelfAdb.Endpoint(it.first, it.second) }
@@ -398,6 +403,33 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addDeviceFromFound(f: LanScanner.FoundDevice) {
         viewModelScope.launch {
+            // 同一设备在不同网络下地址不同：以稳定身份标识判定，命中则更新原记录地址，不新增重复记录
+            val same = _devices.value.firstOrNull {
+                DeviceIdentity.isSameDevice(it, TargetDevice(id = "", name = "", host = f.ip, port = f.port, androidId = f.androidId, serial = f.serial))
+            }
+            if (same != null) {
+                val now = System.currentTimeMillis()
+                _devices.value = _devices.value.map {
+                    if (it.id == same.id) {
+                        it.copy(
+                            host = f.ip,
+                            port = f.port,
+                            model = f.model.ifBlank { it.model },
+                            marketName = f.marketName.ifBlank { it.marketName },
+                            androidVersion = f.androidVersion.ifBlank { it.androidVersion },
+                            lastSeen = now,
+                            lastConnected = now,
+                            androidId = f.androidId.ifBlank { it.androidId },
+                            serial = f.serial.ifBlank { it.serial }
+                        )
+                    } else {
+                        it
+                    }
+                }
+                store.saveDevices(_devices.value)
+                _toast.value = L10n.get(R.string.sync_device_address_updated, same.name, f.ip)
+                return@launch
+            }
             val dup = _devices.value.any { it.host == f.ip && it.port == f.port }
             if (dup) {
                 _toast.value = L10n.get(R.string.sync_device_already_in_list, f.ip)
@@ -414,7 +446,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 marketName = f.marketName,
                 androidVersion = f.androidVersion,
                 lastSeen = if (f.adbOk == true) System.currentTimeMillis() else 0L,
-                lastConnected = if (f.adbOk == true) System.currentTimeMillis() else 0L
+                lastConnected = if (f.adbOk == true) System.currentTimeMillis() else 0L,
+                androidId = f.androidId,
+                serial = f.serial
             )
             _devices.value = _devices.value + d
             store.saveDevices(_devices.value)
@@ -426,25 +460,61 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun addAllAvailableFound() {
         viewModelScope.launch {
             val candidates = LanScanner.availableDevices(_found.value)
-            val existing = _devices.value.map { it.host to it.port }.toSet()
-            val fresh = candidates.filterNot { (it.ip to it.port) in existing }
-            if (fresh.isEmpty()) {
+            val now = System.currentTimeMillis()
+            var devices = _devices.value
+            var addedCount = 0
+            var updatedCount = 0
+            for (f in candidates) {
+                // 同一设备多地址：更新原记录地址，不新增重复记录
+                val same = devices.firstOrNull {
+                    DeviceIdentity.isSameDevice(it, TargetDevice(id = "", name = "", host = f.ip, port = f.port, androidId = f.androidId, serial = f.serial))
+                }
+                when {
+                    same != null -> {
+                        devices = devices.map {
+                            if (it.id == same.id) {
+                                it.copy(
+                                    host = f.ip,
+                                    port = f.port,
+                                    model = f.model.ifBlank { it.model },
+                                    marketName = f.marketName.ifBlank { it.marketName },
+                                    androidVersion = f.androidVersion.ifBlank { it.androidVersion },
+                                    lastSeen = now,
+                                    lastConnected = now,
+                                    androidId = f.androidId.ifBlank { it.androidId },
+                                    serial = f.serial.ifBlank { it.serial }
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                        updatedCount++
+                    }
+                    devices.any { it.host == f.ip && it.port == f.port } -> Unit
+                    else -> {
+                        val label = f.deviceName.ifBlank { if (f.isGateway) L10n.get(R.string.sync_hotspot_host_name, f.ip) else L10n.get(R.string.sync_device_name, f.ip) }
+                        devices = devices + TargetDevice(
+                            id = UUID.randomUUID().toString(),
+                            name = label, host = f.ip, port = f.port,
+                            model = f.model, marketName = f.marketName, androidVersion = f.androidVersion,
+                            lastSeen = now, lastConnected = now,
+                            androidId = f.androidId, serial = f.serial
+                        )
+                        addedCount++
+                    }
+                }
+            }
+            if (addedCount == 0 && updatedCount == 0) {
                 _toast.value = L10n.get(R.string.sync_no_new_devices_to_add)
                 return@launch
             }
-            val now = System.currentTimeMillis()
-            val added = fresh.map { f ->
-                val label = f.deviceName.ifBlank { if (f.isGateway) L10n.get(R.string.sync_hotspot_host_name, f.ip) else L10n.get(R.string.sync_device_name, f.ip) }
-                TargetDevice(
-                    id = UUID.randomUUID().toString(),
-                    name = label, host = f.ip, port = f.port,
-                    model = f.model, marketName = f.marketName, androidVersion = f.androidVersion,
-                    lastSeen = now, lastConnected = now
-                )
-            }
-            _devices.value = _devices.value + added
+            _devices.value = devices
             store.saveDevices(_devices.value)
-            _toast.value = L10n.quantity(R.plurals.sync_available_devices_added, added.size)
+            _toast.value = if (addedCount > 0) {
+                L10n.quantity(R.plurals.sync_available_devices_added, addedCount)
+            } else {
+                L10n.get(R.string.sync_device_address_updated, candidates.first().deviceName, candidates.first().ip)
+            }
         }
     }
 
@@ -520,6 +590,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                         it
                     }
                 }
+                // 本次连接补齐稳定标识后，合并同一设备的历史重复记录
+                _devices.value = DeviceIdentity.mergeDuplicates(_devices.value)
                 store.saveDevices(_devices.value)
                 AppLogger.i("Connect", "测试连接成功：${d.name} ${d.host}:${d.port} → ${market.ifBlank { info.model }} (Android ${info.androidVersion})")
                 _toast.value = L10n.get(R.string.sync_connected_device, market.ifBlank { info.model }, info.androidVersion)
@@ -871,9 +943,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     val info = result.getOrNull()
                     val ok = info != null
                     if (ok) {
-                        AppLogger.i("Scan", "ADB 连接验证通过：$f.ip:$f.port → ${info?.marketName?.ifBlank { info.model } ?: ""}")
+                        AppLogger.i("Scan", "ADB 连接验证通过：地址=${f.ip}:${f.port}，名称=${info?.marketName?.ifBlank { info.model } ?: ""}")
                     } else {
-                        AppLogger.d("Scan", "ADB 连接验证未通过：$f.ip:$f.port（${result.exceptionOrNull()?.javaClass?.simpleName ?: "未知"}）")
+                        AppLogger.d("Scan", "ADB 连接验证未通过：地址=${f.ip}:${f.port}，原因=${result.exceptionOrNull()?.javaClass?.simpleName ?: "未知"}")
                     }
                     _found.value = _found.value.map {
                         if (it.ip == f.ip && it.port == f.port) {
@@ -884,7 +956,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                                     .ifBlank { if (it.isGateway) L10n.get(R.string.sync_hotspot_host_name, it.ip) else "" },
                                 model = info?.model?.trim().orEmpty(),
                                 marketName = info?.marketName?.trim().orEmpty(),
-                                androidVersion = info?.androidVersion?.trim().orEmpty()
+                                androidVersion = info?.androidVersion?.trim().orEmpty(),
+                                androidId = info?.androidId?.trim().orEmpty(),
+                                serial = info?.serial?.trim().orEmpty()
                             )
                         } else {
                             it
@@ -911,7 +985,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 当前推送目标设备：已勾选“发送到”时仅推送至所选设备，否则推送至所有已启用设备 */
     fun targetDevices(): List<TargetDevice> {
-        val enabled = _devices.value.filter { it.enabled }
+        // 同一设备多条记录只保留一条，避免重复推送
+        val enabled = DeviceIdentity.mergeDuplicates(_devices.value.filter { it.enabled })
         val picked = _selectedDeviceIds.value
         return if (picked.isEmpty()) enabled else enabled.filter { it.id in picked }
     }
@@ -1184,7 +1259,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _pendingChecking.value = true
             try {
-                val devices = _devices.value.filter { it.enabled }
+                // 同一设备多条记录只检查一次，避免待同步与无法连接计数重复
+                val devices = DeviceIdentity.mergeDuplicates(_devices.value.filter { it.enabled })
                 if (devices.isEmpty()) {
                     _pending.value = emptyList()
                     return@launch

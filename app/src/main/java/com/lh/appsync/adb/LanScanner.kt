@@ -38,7 +38,10 @@ object LanScanner {
         val deviceName: String = "",
         val model: String = "",
         val marketName: String = "",
-        val androidVersion: String = ""
+        val androidVersion: String = "",
+        /** 验证成功时读取的稳定身份标识，用于同一设备多地址去重 */
+        val androidId: String = "",
+        val serial: String = ""
     )
 
     /**
