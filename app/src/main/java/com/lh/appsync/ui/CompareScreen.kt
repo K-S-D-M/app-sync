@@ -208,15 +208,7 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 )
             }
 
-            if (progress != null) {
-                val p = progress!!
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
-                Text(
-                    "${p.currentApp} → ${p.currentDevice}",
-                    Modifier.padding(horizontal = 16.dp),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
+            progress?.let { SyncProgressCard(it, stopping) }
 
             // 在搜索结果内将已勾选项排列至最前方（组内保持原有顺序），并配合 animateItem 实现平滑移动
             val displayed = remember(filtered, selected) {

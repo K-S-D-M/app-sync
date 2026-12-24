@@ -233,49 +233,7 @@ fun AppsTab(vm: SyncViewModel) {
             }
         }
 
-        if (progress != null) {
-            val p = progress!!
-            Card(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-            ) {
-                Column(Modifier.padding(12.dp)) {
-                    val bytes = p.bytes
-                    if (bytes != null && bytes.totalBytes > 0) {
-                        LinearProgressIndicator(
-                            progress = { bytes.percent / 100f },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (stopping) {
-                            stringResource(R.string.apps_stopping_transfer)
-                        } else {
-                            p.transferLabel.ifBlank { "${p.currentApp} → ${p.currentDevice}" }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (bytes != null) {
-                        Text(
-                            bytes.describe(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Text(
-                        stringResource(R.string.apps_progress_summary, p.appIndex + 1, p.appTotal, p.deviceTotal),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+        progress?.let { SyncProgressCard(it, stopping) }
 
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             items(filtered, key = { it.packageName }) { app ->
