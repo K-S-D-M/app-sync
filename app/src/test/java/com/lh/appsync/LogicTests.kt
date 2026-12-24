@@ -196,12 +196,19 @@ class LogicTests {
     @Test
     fun mergeDuplicateDevicesByAndroidId() {
         val older = TargetDevice(
-            id = "a", name = "Phone", host = "192.168.1.20", model = "M1",
-            lastConnected = 100L, androidId = "aid-1"
+            id = "a",
+            name = "Phone",
+            host = "192.168.1.20",
+            model = "M1",
+            lastConnected = 100L,
+            androidId = "aid-1"
         )
         val newer = TargetDevice(
-            id = "b", name = "Phone", host = "10.0.0.20",
-            lastConnected = 200L, androidId = "aid-1"
+            id = "b",
+            name = "Phone",
+            host = "10.0.0.20",
+            lastConnected = 200L,
+            androidId = "aid-1"
         )
         val other = TargetDevice(id = "c", name = "Tablet", host = "192.168.1.30", androidId = "aid-2")
         val merged = DeviceIdentity.mergeDuplicates(listOf(older, other, newer))
