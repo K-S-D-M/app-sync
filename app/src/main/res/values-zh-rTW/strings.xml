@@ -306,6 +306,7 @@
     <string name="settings_log_share_subject">AppSync 執行日誌 v%1$s</string>
     <string name="settings_log_share_chooser_title">分享執行日誌</string>
     <string name="settings_log_share">分享日誌</string>
+    <string name="settings_log_share_failed">無法開啟分享面板</string>
     <string name="settings_log_clear_title">清空日誌</string>
     <string name="settings_log_count">共 %1$d 條（最多保留 %2$d 條，最新在前）</string>
     <string name="settings_log_empty">暫無日誌</string>
@@ -427,6 +428,7 @@
     <string name="sync_no_wifi_connected">未連線 Wi-Fi / 熱點（目前使用行動資料）。請先連線目標裝置的熱點，再進行掃描。</string>
     <string name="sync_scan_not_found">未找到裝置，請檢查埠是否正確（已掃描 %1$s）。</string>
     <string name="sync_select_apps_first">請先選擇要同步的應用</string>
+    <string name="sync_scan_apps_failed">應用列表載入失敗：%1$s</string>
     <string name="sync_add_target_device_first">請先新增目標裝置</string>
     <string name="sync_no_target_device_selected">未選擇目標裝置</string>
     <string name="sync_preparing_sync_apps_to_devices">準備同步 %1$d 個應用到 %2$d 臺裝置…</string>

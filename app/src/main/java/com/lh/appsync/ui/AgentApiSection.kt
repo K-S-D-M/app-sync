@@ -76,7 +76,7 @@ fun AgentApiSection() {
                     checked = running,
                     onCheckedChange = { on ->
                         if (on) {
-                            val p = portText.toIntOrNull()?.coerceIn(1024, 65535)
+                            val p = portText.toIntOrNull()?.takeIf { it in 1024..65535 }
                             if (p == null) {
                                 toast(L10n.get(R.string.agent_port_invalid))
                                 return@Switch
@@ -116,6 +116,12 @@ fun AgentApiSection() {
                 value = portText,
                 onValueChange = { portText = it },
                 label = { Text(stringResource(R.string.agent_port_label)) },
+                isError = portText.toIntOrNull()?.let { it !in 1024..65535 } ?: portText.isNotEmpty(),
+                supportingText = if (portText.toIntOrNull()?.let { it !in 1024..65535 } ?: portText.isNotEmpty()) {
+                    { Text(stringResource(R.string.agent_port_invalid)) }
+                } else {
+                    null
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),

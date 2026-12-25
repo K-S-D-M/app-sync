@@ -373,6 +373,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 _apps.value = withContext(Dispatchers.IO) { scanner.scan(_filter.value) }
                 if (rescan) _selected.value = emptySet()
+            } catch (e: Exception) {
+                _toast.value = L10n.get(R.string.sync_scan_apps_failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 _scanning.value = false
             }
@@ -546,7 +548,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
     fun renameDevice(id: String, name: String) {
         val n = name.trim()
-        if (n.isEmpty()) return
+        if (n.isEmpty()) {
+            _toast.value = L10n.get(R.string.devices_error_name_empty)
+            return
+        }
         viewModelScope.launch {
             _devices.value = _devices.value.map { if (it.id == id) it.copy(name = n) else it }
             store.saveDevices(_devices.value)

@@ -306,6 +306,7 @@
     <string name="settings_log_share_subject">AppSync runtime logs v%1$s</string>
     <string name="settings_log_share_chooser_title">Share runtime logs</string>
     <string name="settings_log_share">Share logs</string>
+    <string name="settings_log_share_failed">Could not open the share panel</string>
     <string name="settings_log_clear_title">Clear logs</string>
     <string name="settings_log_count">%1$d entries (up to %2$d kept, newest first)</string>
     <string name="settings_log_empty">No logs yet</string>
@@ -427,6 +428,7 @@
     <string name="sync_no_wifi_connected">Not connected to Wi-Fi or a hotspot (currently using mobile data). Connect to the target device hotspot first, and then scan.</string>
     <string name="sync_scan_not_found">No devices found. Check that the port is correct (scanned %1$s).</string>
     <string name="sync_select_apps_first">Select apps to sync first</string>
+    <string name="sync_scan_apps_failed">Failed to load the app list: %1$s</string>
     <string name="sync_add_target_device_first">Add a target device first</string>
     <string name="sync_no_target_device_selected">No target device selected</string>
     <string name="sync_preparing_sync_apps_to_devices">Preparing to sync %1$d app(s) to %2$d device(s)…</string>

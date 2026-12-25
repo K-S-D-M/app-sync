@@ -49,13 +49,28 @@ fun LogScreen(onBack: () -> Unit) {
                 actions = {
                     IconButton(onClick = {
                         val text = AppLogger.exportText()
-                        if (text.isBlank()) return@IconButton
+                        if (text.isBlank()) {
+                            android.widget.Toast.makeText(
+                                ctx,
+                                L10n.get(R.string.settings_log_empty),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            return@IconButton
+                        }
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, text)
                             putExtra(Intent.EXTRA_SUBJECT, L10n.get(R.string.settings_log_share_subject, BuildConfig.VERSION_NAME))
                         }
-                        runCatching { ctx.startActivity(Intent.createChooser(send, L10n.get(R.string.settings_log_share_chooser_title))) }
+                        runCatching {
+                            ctx.startActivity(Intent.createChooser(send, L10n.get(R.string.settings_log_share_chooser_title)))
+                        }.onFailure {
+                            android.widget.Toast.makeText(
+                                ctx,
+                                L10n.get(R.string.settings_log_share_failed),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }) { Icon(Icons.Default.Share, stringResource(R.string.settings_log_share)) }
                     IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.DeleteOutline, stringResource(R.string.settings_log_clear_title)) }
                 }

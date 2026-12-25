@@ -306,6 +306,7 @@
     <string name="settings_log_share_subject">AppSync 运行日志 v%1$s</string>
     <string name="settings_log_share_chooser_title">分享运行日志</string>
     <string name="settings_log_share">分享日志</string>
+    <string name="settings_log_share_failed">无法打开分享面板</string>
     <string name="settings_log_clear_title">清空日志</string>
     <string name="settings_log_count">共 %1$d 条（最多保留 %2$d 条，最新在前）</string>
     <string name="settings_log_empty">暂无日志</string>
@@ -427,6 +428,7 @@
     <string name="sync_no_wifi_connected">未连接 Wi-Fi / 热点（当前使用移动数据）。请先连接目标设备的热点，再进行扫描。</string>
     <string name="sync_scan_not_found">未找到设备，请检查端口是否正确（已扫描 %1$s）。</string>
     <string name="sync_select_apps_first">请先选择要同步的应用</string>
+    <string name="sync_scan_apps_failed">应用列表加载失败：%1$s</string>
     <string name="sync_add_target_device_first">请先添加目标设备</string>
     <string name="sync_no_target_device_selected">未选择目标设备</string>
     <string name="sync_preparing_sync_apps_to_devices">准备同步 %1$d 个应用到 %2$d 台设备…</string>
