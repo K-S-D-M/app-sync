@@ -142,6 +142,9 @@
     <string name="devices_field_name">Name</string>
     <string name="devices_field_ip">IP address</string>
     <string name="devices_field_port">Port</string>
+    <string name="devices_error_name_empty">Name must not be empty</string>
+    <string name="devices_error_ip_empty">IP address must not be empty</string>
+    <string name="devices_error_port_invalid">Port must be a number from 1 to 65535</string>
     <string name="devices_edit_title">Edit device</string>
     <string name="devices_save">Save</string>
     <string name="devices_vpn_detected_proxy">Virtual adapter detected (VPN / proxy)</string>

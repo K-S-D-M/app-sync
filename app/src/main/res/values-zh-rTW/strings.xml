@@ -142,6 +142,9 @@
     <string name="devices_field_name">名稱</string>
     <string name="devices_field_ip">IP 地址</string>
     <string name="devices_field_port">埠</string>
+    <string name="devices_error_name_empty">名稱不能為空</string>
+    <string name="devices_error_ip_empty">IP 地址不能為空</string>
+    <string name="devices_error_port_invalid">埠須為 1 至 65535 之間的數字</string>
     <string name="devices_edit_title">編輯裝置</string>
     <string name="devices_save">儲存</string>
     <string name="devices_vpn_detected_proxy">檢測到虛擬網路卡（VPN / 代理）</string>

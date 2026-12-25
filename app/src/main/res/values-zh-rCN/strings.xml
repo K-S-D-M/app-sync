@@ -142,6 +142,9 @@
     <string name="devices_field_name">名称</string>
     <string name="devices_field_ip">IP 地址</string>
     <string name="devices_field_port">端口</string>
+    <string name="devices_error_name_empty">名称不能为空</string>
+    <string name="devices_error_ip_empty">IP 地址不能为空</string>
+    <string name="devices_error_port_invalid">端口须为 1 至 65535 之间的数字</string>
     <string name="devices_edit_title">编辑设备</string>
     <string name="devices_save">保存</string>
     <string name="devices_vpn_detected_proxy">检测到虚拟网卡（VPN / 代理）</string>

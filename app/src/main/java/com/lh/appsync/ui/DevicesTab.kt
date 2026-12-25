@@ -42,11 +42,19 @@ fun DevicesTab(vm: SyncViewModel) {
     var name by remember { mutableStateOf("") }
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("5555") }
+    // 添加设备对话框各字段的校验错误标记：保存时校验不通过则在对应输入框下显示提示
+    var nameError by remember { mutableStateOf(false) }
+    var hostError by remember { mutableStateOf(false) }
+    var portError by remember { mutableStateOf(false) }
     // 编辑已有设备（修改名称、IP 或端口）
     var editDevice by remember { mutableStateOf<TargetDevice?>(null) }
     var editName by remember { mutableStateOf("") }
     var editHost by remember { mutableStateOf("") }
     var editPort by remember { mutableStateOf("5555") }
+    // 编辑设备对话框各字段的校验错误标记
+    var editNameError by remember { mutableStateOf(false) }
+    var editHostError by remember { mutableStateOf(false) }
+    var editPortError by remember { mutableStateOf(false) }
     var deleteDevice by remember { mutableStateOf<TargetDevice?>(null) }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -104,6 +112,9 @@ fun DevicesTab(vm: SyncViewModel) {
                             editName = d.name
                             editHost = d.host
                             editPort = d.port.toString()
+                            editNameError = false
+                            editHostError = false
+                            editPortError = false
                         }) {
                             Icon(Icons.Default.Edit, stringResource(R.string.devices_cd_edit), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -335,7 +346,7 @@ fun DevicesTab(vm: SyncViewModel) {
 
         item {
             Spacer(Modifier.height(12.dp))
-            OutlineButton(onClick = { showDialog = true }, Modifier.fillMaxWidth()) { L10n.get(R.string.devices_add_manually) }
+            OutlineButton(onClick = { nameError = false; hostError = false; portError = false; showDialog = true }, Modifier.fillMaxWidth()) { L10n.get(R.string.devices_add_manually) }
             Spacer(Modifier.height(80.dp))
         }
     }
@@ -363,24 +374,42 @@ fun DevicesTab(vm: SyncViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         name,
-                        { name = it },
+                        { name = it; nameError = false },
                         label = { Text(stringResource(R.string.devices_field_name)) },
+                        isError = nameError,
+                        supportingText = if (nameError) {
+                            { Text(stringResource(R.string.devices_error_name_empty)) }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         host,
-                        { host = it },
+                        { host = it; hostError = false },
                         label = { Text(stringResource(R.string.devices_field_ip)) },
+                        isError = hostError,
+                        supportingText = if (hostError) {
+                            { Text(stringResource(R.string.devices_error_ip_empty)) }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         port,
-                        { port = it },
+                        { port = it; portError = false },
                         label = { Text(stringResource(R.string.devices_field_port)) },
+                        isError = portError,
+                        supportingText = if (portError) {
+                            { Text(stringResource(R.string.devices_error_port_invalid)) }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -390,8 +419,12 @@ fun DevicesTab(vm: SyncViewModel) {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        if (name.isNotBlank() && host.isNotBlank()) {
-                            vm.addDevice(name, host, port.toIntOrNull() ?: 5555)
+                        nameError = name.isBlank()
+                        hostError = host.isBlank()
+                        val portValue = port.toIntOrNull()
+                        portError = portValue == null || portValue !in 1..65535
+                        if (!nameError && !hostError && !portError) {
+                            vm.addDevice(name.trim(), host.trim(), portValue!!)
                             name = ""
                             host = ""
                             port = "5555"
@@ -412,24 +445,42 @@ fun DevicesTab(vm: SyncViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         editName,
-                        { editName = it },
+                        { editName = it; editNameError = false },
                         label = { Text(stringResource(R.string.devices_field_name)) },
+                        isError = editNameError,
+                        supportingText = if (editNameError) {
+                            { Text(stringResource(R.string.devices_error_name_empty)) }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         editHost,
-                        { editHost = it },
+                        { editHost = it; editHostError = false },
                         label = { Text(stringResource(R.string.devices_field_ip)) },
+                        isError = editHostError,
+                        supportingText = if (editHostError) {
+                            { Text(stringResource(R.string.devices_error_ip_empty)) }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         editPort,
-                        { editPort = it },
+                        { editPort = it; editPortError = false },
                         label = { Text(stringResource(R.string.devices_field_port)) },
+                        isError = editPortError,
+                        supportingText = if (editPortError) {
+                            { Text(stringResource(R.string.devices_error_port_invalid)) }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -439,8 +490,12 @@ fun DevicesTab(vm: SyncViewModel) {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        if (editName.isNotBlank() && editHost.isNotBlank()) {
-                            vm.updateDevice(d.id, editName, editHost, editPort.toIntOrNull() ?: 5555)
+                        editNameError = editName.isBlank()
+                        editHostError = editHost.isBlank()
+                        val editPortValue = editPort.toIntOrNull()
+                        editPortError = editPortValue == null || editPortValue !in 1..65535
+                        if (!editNameError && !editHostError && !editPortError) {
+                            vm.updateDevice(d.id, editName.trim(), editHost.trim(), editPortValue!!)
                             editDevice = null
                         }
                     }
