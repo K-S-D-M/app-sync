@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import com.lh.appsync.data.AppLogger
 import com.lh.appsync.sync.Subnet
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -63,8 +64,14 @@ object LanScanner {
         val canBypass: Boolean get() = vpnActive && wifiIp != null
     }
 
-    /** 真实局域网底层网卡：网卡对象 + IPv4 + 网关 */
-    private data class LanNet(val network: Network, val ip: String, val gateway: String?, val prefixLength: Int = 24)
+    /** 真实局域网底层网卡：网卡对象（接口枚举回退时为 null）+ IPv4 + 网关 + 接口名 */
+    private data class LanNet(
+        val network: Network?,
+        val ip: String,
+        val gateway: String?,
+        val prefixLength: Int = 24,
+        val interfaceName: String = ""
+    )
 
     private fun cm(context: Context): ConnectivityManager? = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
 
@@ -107,13 +114,34 @@ object LanScanner {
                     val props = c.getLinkProperties(n) ?: return@mapNotNull null
                     // 仅接受内网私有地址，排除其他非局域网 IPv4 地址
                     val ip = ipv4Of(props, siteLocalOnly = true) ?: return@mapNotNull null
-                    LanNet(n, ip, gatewayOf(props), prefixLengthOf(props)) to (if (isWifi) 1 else 0)
+                    LanNet(n, ip, gatewayOf(props), prefixLengthOf(props), props.interfaceName ?: "") to (if (isWifi) 1 else 0)
                 }
                 .sortedByDescending { it.second } // Wi-Fi 排在以太网之前
                 .firstOrNull()
                 ?.first
-        }.getOrNull()
+        }.getOrNull() ?: fallbackLanInterface()
     }
+
+    /**
+     * ConnectivityManager 找不到底层网卡时的回退：直接枚举系统网络接口，
+     * 仅接受 wlan/eth 开头、已启用、非虚拟接口上的内网 IPv4（跳过 tun/ppp 等虚拟接口）。
+     */
+    private fun fallbackLanInterface(): LanNet? = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+            .filter { it.name.startsWith("wlan") || it.name.startsWith("eth") }
+            .sortedByDescending { it.name.startsWith("wlan") }
+            .firstNotNullOfOrNull { ni ->
+                ni.interfaceAddresses.firstNotNullOfOrNull { ia ->
+                    val a = ia.address
+                    if (a is Inet4Address && a.isSiteLocalAddress && !a.isLoopbackAddress) {
+                        LanNet(null, a.hostAddress ?: return@firstNotNullOfOrNull null, null, ia.networkPrefixLength.toInt(), ni.name)
+                    } else {
+                        null
+                    }
+                }
+            }
+    }.getOrNull()
 
     /**
      * 读取当前网络环境：
@@ -141,18 +169,30 @@ object LanScanner {
     suspend fun scan(
         context: Context,
         ports: List<Int> = listOf(5555),
-        timeoutMs: Int = 350,
+        timeoutMs: Int = 800,
         bypassVpn: Boolean = false
     ): List<FoundDevice> = withContext(Dispatchers.IO) {
         val info = inspect(context)
         // 虚拟网卡仍处于开启状态且用户未选择“仍然扫描（绕过）”时：不执行扫描，由界面显示对话框引导用户关闭代理
-        if (info.vpnActive && !bypassVpn) return@withContext emptyList()
+        if (info.vpnActive && !bypassVpn) {
+            AppLogger.w("Scan", "检测到虚拟网卡（activeIp=${info.activeIp}），未选择绕过，跳过子网扫描")
+            return@withContext emptyList()
+        }
         // 仅扫描真实 Wi-Fi 或以太网网卡；使用移动数据或未连接热点时，不存在可扫描的局域网
-        val lan = findLanNetwork(context) ?: return@withContext emptyList()
+        val lan = findLanNetwork(context)
+        if (lan == null) {
+            AppLogger.w("Scan", "未找到物理 Wi-Fi/以太网接口（activeIp=${info.activeIp}，vpn=${info.vpnActive}），无法扫描局域网")
+            return@withContext emptyList()
+        }
         val me = lan.ip
         // 按网卡实际 prefixLength 计算网段（不再固定为 /24），并设置主机数量上限，避免大网段扫描范围过大
         val hosts = Subnet.hosts(me, lan.prefixLength)
         val cleanPorts = ports.filter { it in 1..65535 }.distinct().ifEmpty { listOf(5555) }
+        AppLogger.i(
+            "Scan",
+            "子网扫描开始：接口=${lan.interfaceName.ifBlank { "未知" }} 本机=${lan.ip}/${lan.prefixLength} " +
+                "网关=${lan.gateway ?: "无"} 主机数=${hosts.size} 端口=$cleanPorts vpn=${info.vpnActive} 绕过=$bypassVpn"
+        )
         val found = ConcurrentLinkedQueue<FoundDevice>()
         val pool = java.util.concurrent.Executors.newFixedThreadPool(96)
         try {
@@ -162,14 +202,12 @@ object LanScanner {
                 for (p in cleanPorts) {
                     pool.execute {
                         try {
-                            // 绕过的关键：使用 Wi-Fi 网卡自身的 socketFactory 创建 Socket，使其经 wlan0 直连，
-                            // 而非经 VPN 的 TUN 虚拟网卡（未开启 VPN 时，普通 Socket 的行为相同）
-                            val socket: Socket = if (bypassVpn || info.vpnActive) {
-                                lan.network.socketFactory.createSocket()
-                            } else {
-                                Socket()
-                            }
+                            // 始终绑定物理网卡：经 Wi-Fi 网卡自身的 socketFactory 创建并绑定本机地址，
+                            // 使连接经 wlan0 直连局域网，而非经 VPN 的 TUN 虚拟网卡
+                            val socket: Socket = lan.network?.socketFactory?.createSocket() ?: Socket()
                             socket.use { s ->
+                                runCatching { lan.network?.bindSocket(s) }
+                                runCatching { s.bind(InetSocketAddress(InetAddress.getByAddress(parseIpv4(me)), 0)) }
                                 s.soTimeout = timeoutMs
                                 // 使用字节数组构造 InetAddress：纯 IP 字面量不会触发 DNS，避免被代理解析为 fake-ip
                                 s.connect(InetSocketAddress(InetAddress.getByAddress(parseIpv4(ip)), p), timeoutMs)
@@ -185,7 +223,9 @@ object LanScanner {
         } finally {
             pool.shutdownNow()
         }
-        found.sortedWith(compareBy({ it.ip }, { it.port }))
+        val result = found.sortedWith(compareBy({ it.ip }, { it.port }))
+        AppLogger.i("Scan", "子网扫描结束：接口=${lan.interfaceName.ifBlank { "未知" }} 网段=${lan.ip}/${lan.prefixLength}，候选 ${result.size} 台")
+        result
     }
 
     /** 将 "192.168.43.1" 形式的点分十进制 IPv4 转换为 4 字节数组 */

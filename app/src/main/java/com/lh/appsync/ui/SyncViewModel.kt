@@ -1008,7 +1008,19 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _found.value = emptyList()
             verifyJob?.cancel()
             try {
-                val scanned = LanScanner.scan(app, ports, bypassVpn = bypassVpn)
+                // 子网扫描与 mDNS 并行：无线调试使用随机端口，仅扫固定端口会漏掉此类设备
+                val mdnsDeferred = async(Dispatchers.IO) {
+                    runCatching { AdbMdns.findConnectAll(app, 6000) }.getOrDefault(emptyList())
+                }
+                val subnetFound = LanScanner.scan(app, ports, bypassVpn = bypassVpn)
+                val mdnsFound = mdnsDeferred.await().map { svc ->
+                    LanScanner.FoundDevice(svc.host, svc.port, isSelf = svc.host == info.wifiIp)
+                }
+                if (mdnsFound.isNotEmpty()) {
+                    AppLogger.i("Scan", "mDNS 发现无线调试设备 ${mdnsFound.size} 台：${mdnsFound.joinToString { "${it.ip}:${it.port}" }}")
+                }
+                val scanned = (subnetFound + mdnsFound).distinctBy { it.ip to it.port }
+                    .sortedWith(compareBy({ it.ip }, { it.port }))
                 _found.value = scanned
                 _netInfo.value = LanScanner.inspect(app)
                 when {

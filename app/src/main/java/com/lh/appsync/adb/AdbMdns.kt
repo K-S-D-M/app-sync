@@ -2,6 +2,7 @@ package com.lh.appsync.adb
 
 import android.content.Context
 import android.net.nsd.NsdManager
+import android.net.wifi.WifiManager
 import android.net.nsd.NsdServiceInfo
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -88,6 +89,19 @@ object AdbMdns {
      * 逐个解析后汇总；超时后返回已收集结果（可能为空）。
      */
     suspend fun findConnectAll(ctx: Context, timeoutMs: Long = 8000): List<Svc> = withContext(Dispatchers.IO) {
+        // 多播锁：未持有时部分 ROM 会过滤 mDNS 多播包，导致发现不到无线调试设备
+        val multicastLock = runCatching {
+            (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+                .createMulticastLock("appsync-mdns").apply { setReferenceCounted(false); acquire() }
+        }.getOrNull()
+        try {
+            findConnectAllLocked(ctx, timeoutMs)
+        } finally {
+            runCatching { multicastLock?.release() }
+        }
+    }
+
+    private suspend fun findConnectAllLocked(ctx: Context, timeoutMs: Long): List<Svc> = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { cont ->
             val nsd = ctx.getSystemService(Context.NSD_SERVICE) as NsdManager
             val found = java.util.concurrent.ConcurrentLinkedQueue<Svc>()
