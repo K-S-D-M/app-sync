@@ -17,7 +17,6 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.Buffer
-import okio.Sink
 import okio.Source
 import okio.Timeout
 import okio.source
