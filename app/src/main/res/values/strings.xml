@@ -373,7 +373,7 @@
 
     <!-- Sync -->
     <string name="sync_uninstall_peer_warning">⚠ Tapping \"Uninstall and reinstall\" first uninstalls this app on the target device. Its data on the target device (sign-in state, settings, local records, etc.) will be erased and cannot be recovered.</string>
-    <string name="sync_reinstall_countdown">If \"Uninstall and reinstall\" is not tapped within %1$d seconds, this reinstall will be skipped automatically (the existing package on the target device remains unchanged, and installation on other devices is unaffected).</string>
+    <string name="sync_reinstall_countdown">If \"Uninstall and reinstall\" is not tapped within %1$d seconds, this reinstall will be skipped automatically (the existing package remains unchanged, and other items are unaffected).</string>
     <string name="sync_raw_error">Raw error: %1$s</string>
     <string name="sync_uninstall_peer_reinstall">Uninstall and reinstall</string>
     <string name="sync_uninstall_local_warning">⚠ Tapping \"Uninstall and reinstall\" first uninstalls this app on this device. Its data on this device (sign-in state, settings, local records, etc.) will be erased and cannot be recovered.</string>
@@ -460,7 +460,7 @@
     <string name="sync_device_fallback_name">Device</string>
     <string name="sync_paired_success">Paired: %1$s (Android %2$s)</string>
     <string name="sync_pairing_failed">Pairing failed: %1$s</string>
-    <string name="sync_reinstall_skipped_timeout">Confirmation was not provided in time; reinstalling %1$s was skipped (the old package on the target device was left unchanged)</string>
+    <string name="sync_reinstall_skipped_timeout">Confirmation was not provided in time; reinstalling %1$s was skipped (the existing package was left unchanged)</string>
     <string name="sync_no_pending_items">No pending items. Tap \"Check pending\" first.</string>
     <string name="sync_stopped_completed_items">Stopped: completed %1$d item(s) (%2$d succeeded)</string>
     <string name="sync_sync_stopped">Sync stopped</string>

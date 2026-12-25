@@ -102,7 +102,6 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
     guide?.let { ConnectGuideDialog(it) { vm.dismissGuide() } }
     val failure by vm.failureNotice.collectAsState()
     val reinstallCountdown by vm.reinstallCountdown.collectAsState()
-    val busyGlobal by vm.busy.collectAsState()
     failure?.let { f ->
         AlertDialog(
             onDismissRequest = { vm.dismissFailureNotice() },
@@ -147,9 +146,9 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
+                        // 同步批次进行中亦可点击：确认后等待当前批次结束再执行卸载，避免倒计时内按钮不可用
                         Button(
                             onClick = { vm.resolveConflictAndInstall(f) },
-                            enabled = !busyGlobal,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                         ) { Text(stringResource(R.string.sync_uninstall_peer_reinstall)) }
                     }

@@ -1175,6 +1175,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _toast.value = L10n.get(R.string.apps_stopping_transfer)
     }
 
+    /** 等待当前同步批次结束（冲突确认可在批次进行中点击，确认后排队执行，不与正在传输的任务并发） */
+    private suspend fun waitBusyIdle() {
+        while (_busy.value) delay(300)
+    }
+
     /** 签名冲突处理：推送时卸载目标设备上的同名应用并重新安装；拉回时卸载本机版本并安装已拉回的 APK */
     fun resolveConflictAndInstall(f: SyncEngine.FailureNotice) {
         if (f.isPull) {
@@ -1186,9 +1191,10 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             _toast.value = L10n.get(R.string.sync_device_no_longer_exists)
             return
         }
+        dismissFailureNotice() // 用户已点击确认，取消超时跳过任务；批次进行中则等待其结束后执行
         viewModelScope.launch {
+            waitBusyIdle()
             _busy.value = true
-            dismissFailureNotice() // 用户已点击确认，取消超时跳过任务后开始卸载并重新安装
             AppLogger.i("Conflict", "用户已确认卸载目标设备应用并重新安装：${f.appLabel} → ${device.name}")
             try {
                 withContext(Dispatchers.IO) {
@@ -1266,6 +1272,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
         val ctx = getApplication<Application>()
         viewModelScope.launch {
+            waitBusyIdle()
             _busy.value = true
             try {
                 val selfEp = runCatching { resolveSelfAdb() }.getOrNull()
@@ -1419,9 +1426,12 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
         AppLogger.i("Conflict", "已显示卸载目标设备应用并重新安装的确认提示：${f.appLabel} → ${f.deviceName}，${REINSTALL_CONFIRM_TIMEOUT_SEC} 秒内未确认将跳过")
         reinstallTimeoutJob = viewModelScope.launch {
-            for (sec in REINSTALL_CONFIRM_TIMEOUT_SEC downTo 1) {
+            var sec = REINSTALL_CONFIRM_TIMEOUT_SEC
+            while (sec >= 1) {
                 _reinstallCountdown.value = sec
                 delay(1000)
+                // 同步批次进行中暂停倒计时：弹窗在批次中途出现时，用户仍有完整的确认时间
+                if (!_busy.value) sec--
             }
             // 超时处理：仅当当前对话框仍为该提醒时才自动跳过，避免覆盖用户随后打开的新提醒
             if (_failureNotice.value?.packageName == f.packageName && _failureNotice.value?.deviceId == f.deviceId) {

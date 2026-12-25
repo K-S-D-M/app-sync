@@ -296,7 +296,7 @@
     <string name="settings_help_pending_requirements">前提：目標裝置已啟用且可連線；僅比較第三方應用的版本，無法連線的裝置將跳過並提示。</string>
     <string name="settings_help_failures_title">6. 失敗處理與簽名衝突</string>
     <string name="settings_help_failures_reasons">安裝失敗時將傳送通知，並在頁面對話框中顯示原因（簽名不一致、版本降級、空間不足、架構不相容、連線中斷等）。Android 13 及以上版本首次啟動時請允許通知許可權，否則將無法顯示通知提醒。</string>
-    <string name="settings_help_failures_signature">「簽名不一致」表示目標裝置上的同名應用簽名來源不同，Android 不允許覆蓋安裝。對話框將提供紅色的「解除安裝並重新安裝」按鈕，確認後將解除安裝目標裝置上的舊安裝包，並立即重新安裝本機版本（目標裝置上該應用的資料將被清除）。如未在 %1$d 秒內確認，將預設跳過本次重新安裝（目標裝置上的舊安裝包保持不變，不影響其他裝置安裝），之後仍可單獨重新推送該應用。</string>
+    <string name="settings_help_failures_signature">「簽名不一致」表示目標裝置上的同名應用簽名來源不同，Android 不允許覆蓋安裝。對話框將提供紅色的「解除安裝並重新安裝」按鈕，確認後將解除安裝目標裝置上的舊安裝包，並立即重新安裝本機版本（目標裝置上該應用的資料將被清除）。如未在 %1$d 秒內確認，將預設跳過本次重新安裝（現有安裝包保持不變，不影響其他項目），之後仍可單獨重新推送該應用。</string>
     <string name="settings_help_failures_signature_pull">拉回時同理：本機已有同名應用但簽名不同時，將保留已拉回的安裝包並彈出對話框，可選擇「解除安裝並重新安裝」（本機版本及其資料將被清除）或「保留本機版本」。已完成無線偵錯自配對時解除安裝與安裝均靜默完成；未自配對時將開啟系統解除安裝介面，解除安裝後自動繼續安裝。批次拉回中單個衝突不中斷其餘應用，衝突將排隊逐個提示並彙總。</string>
     <string name="settings_help_failures_retry">連線類失敗將自動重試一次；其他類型不重試，直接提示。</string>
     <string name="settings_help_history_settings_title">7. 歷史與設定</string>
@@ -373,7 +373,7 @@
 
     <!-- Sync -->
     <string name="sync_uninstall_peer_warning">⚠ 點擊「解除安裝並重新安裝」將先解除安裝目標裝置上的該應用，其在目標裝置上的資料（登入狀態、設定、本地記錄等）將被清除，且無法復原。</string>
-    <string name="sync_reinstall_countdown">如未在 %1$d 秒內點擊「解除安裝並重新安裝」，將自動跳過本次重新安裝（目標裝置上的舊安裝包保持不變，不影響其他裝置安裝）。</string>
+    <string name="sync_reinstall_countdown">如未在 %1$d 秒內點擊「解除安裝並重新安裝」，將自動跳過本次重新安裝（現有安裝包保持不變，不影響其他項目）。</string>
     <string name="sync_raw_error">原始錯誤資訊：%1$s</string>
     <string name="sync_uninstall_peer_reinstall">解除安裝並重新安裝</string>
     <string name="sync_uninstall_local_warning">⚠ 點擊「解除安裝並重新安裝」將先解除安裝本機上的該應用，其在本機上的資料（登入狀態、設定、本地記錄等）將被清除，且無法復原。</string>
@@ -460,7 +460,7 @@
     <string name="sync_device_fallback_name">裝置</string>
     <string name="sync_paired_success">配對成功：%1$s（Android %2$s）</string>
     <string name="sync_pairing_failed">配對失敗：%1$s</string>
-    <string name="sync_reinstall_skipped_timeout">未在規定時間內確認，已跳過重新安裝 %1$s（目標裝置上的舊安裝包未作改動）</string>
+    <string name="sync_reinstall_skipped_timeout">未在規定時間內確認，已跳過重新安裝 %1$s（現有安裝包未作改動）</string>
     <string name="sync_no_pending_items">暫無待同步項，請先點擊「檢查待同步」</string>
     <string name="sync_stopped_completed_items">已停止：已完成 %1$d 項（成功 %2$d）</string>
     <string name="sync_sync_stopped">已停止同步</string>
