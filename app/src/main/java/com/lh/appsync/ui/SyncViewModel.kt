@@ -799,13 +799,15 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         val flags = if (android.os.Build.VERSION.SDK_INT >= 28) {
             android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
         } else {
-            @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
+            @Suppress("DEPRECATION")
+            android.content.pm.PackageManager.GET_SIGNATURES
         }
         fun digests(info: android.content.pm.PackageInfo?): Set<String> {
             val signers = if (android.os.Build.VERSION.SDK_INT >= 28) {
                 info?.signingInfo?.apkContentsSigners
             } else {
-                @Suppress("DEPRECATION") info?.signatures
+                @Suppress("DEPRECATION")
+                info?.signatures
             } ?: return emptySet()
             return signers.map { sig ->
                 java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
@@ -816,7 +818,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 pm.getPackageInfo(pkg, android.content.pm.PackageManager.PackageInfoFlags.of(flags.toLong()))
             } else {
-                @Suppress("DEPRECATION") pm.getPackageInfo(pkg, flags)
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(pkg, flags)
             }
         }.getOrNull() ?: return false
         val archive = files.firstOrNull()?.let { f ->
@@ -824,7 +827,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 if (android.os.Build.VERSION.SDK_INT >= 33) {
                     pm.getPackageArchiveInfo(f.absolutePath, android.content.pm.PackageManager.PackageInfoFlags.of(flags.toLong()))
                 } else {
-                    @Suppress("DEPRECATION") pm.getPackageArchiveInfo(f.absolutePath, flags)
+                    @Suppress("DEPRECATION")
+                    pm.getPackageArchiveInfo(f.absolutePath, flags)
                 }
             }.getOrNull()
         }
@@ -942,12 +946,14 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         pendingPullResults = submitted
         if (conflicts > 0) {
             _toast.value = L10n.get(R.string.sync_pull_conflict_summary, conflicts)
-        } else _toast.value = when {
-            submitted > 0 && selfEp == null ->
-                L10n.quantity(R.plurals.sync_submitted_for_install, submitted) + "\n" + L10n.get(R.string.sync_pull_manual_hint)
-            submitted > 0 -> L10n.quantity(R.plurals.sync_submitted_for_install, submitted)
-            silentOk > 0 -> L10n.get(R.string.sync_pull_silent_done, silentOk)
-            else -> _toast.value
+        } else {
+            _toast.value = when {
+                submitted > 0 && selfEp == null ->
+                    L10n.quantity(R.plurals.sync_submitted_for_install, submitted) + "\n" + L10n.get(R.string.sync_pull_manual_hint)
+                submitted > 0 -> L10n.quantity(R.plurals.sync_submitted_for_install, submitted)
+                silentOk > 0 -> L10n.get(R.string.sync_pull_silent_done, silentOk)
+                else -> _toast.value
+            }
         }
         if (submitted == 0 && silentOk > 0 && _compareDevice.value?.id == device.id) {
             openCompare(device)
