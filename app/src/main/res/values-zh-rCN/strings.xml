@@ -427,6 +427,7 @@
     <string name="sync_bypass_scan_no_results">绕过扫描未找到设备：代理可能拦截了局域网流量。建议关闭代理 / VPN 后重新扫描。</string>
     <string name="sync_no_wifi_connected">未连接 Wi-Fi / 热点（当前使用移动数据）。请先连接目标设备的热点，再进行扫描。</string>
     <string name="sync_scan_not_found">未找到设备，请检查端口是否正确（已扫描 %1$s）。</string>
+    <string name="sync_scan_ports_invalid">扫描端口填写有误，请输入 1 至 65535 之间的端口，多个端口以逗号分隔。</string>
     <string name="sync_select_apps_first">请先选择要同步的应用</string>
     <string name="sync_scan_apps_failed">应用列表加载失败：%1$s</string>
     <string name="sync_add_target_device_first">请先添加目标设备</string>

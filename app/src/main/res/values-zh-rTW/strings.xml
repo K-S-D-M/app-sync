@@ -427,6 +427,7 @@
     <string name="sync_bypass_scan_no_results">繞過掃描未找到裝置：代理可能攔截了區域網路流量。建議關閉代理 / VPN 後重新掃描。</string>
     <string name="sync_no_wifi_connected">未連線 Wi-Fi / 熱點（目前使用行動資料）。請先連線目標裝置的熱點，再進行掃描。</string>
     <string name="sync_scan_not_found">未找到裝置，請檢查埠是否正確（已掃描 %1$s）。</string>
+    <string name="sync_scan_ports_invalid">掃描埠填寫有誤，請輸入 1 至 65535 之間的埠，多個埠以逗號分隔。</string>
     <string name="sync_select_apps_first">請先選擇要同步的應用</string>
     <string name="sync_scan_apps_failed">應用列表載入失敗：%1$s</string>
     <string name="sync_add_target_device_first">請先新增目標裝置</string>

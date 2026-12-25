@@ -889,7 +889,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
      *                  false 表示先行检测，发现虚拟网卡时不扫描，并通过 _vpnNotice 引导用户关闭代理
      */
     fun scanLan(bypassVpn: Boolean = false) {
-        val ports = parsePorts(_scanPorts.value).ifEmpty { listOf(5555) }
+        val ports = parsePorts(_scanPorts.value)
+        if (ports.isEmpty()) {
+            _toast.value = L10n.get(R.string.sync_scan_ports_invalid)
+            return
+        }
         viewModelScope.launch {
             val app = getApplication<Application>()
             val info = LanScanner.inspect(app)

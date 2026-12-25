@@ -427,6 +427,7 @@
     <string name="sync_bypass_scan_no_results">Bypass scan found no devices. A proxy may be blocking local network traffic; turn off the proxy / VPN and scan again.</string>
     <string name="sync_no_wifi_connected">Not connected to Wi-Fi or a hotspot (currently using mobile data). Connect to the target device hotspot first, and then scan.</string>
     <string name="sync_scan_not_found">No devices found. Check that the port is correct (scanned %1$s).</string>
+    <string name="sync_scan_ports_invalid">Scan ports are invalid. Enter ports from 1 to 65535, separated by commas.</string>
     <string name="sync_select_apps_first">Select apps to sync first</string>
     <string name="sync_scan_apps_failed">Failed to load the app list: %1$s</string>
     <string name="sync_add_target_device_first">Add a target device first</string>
