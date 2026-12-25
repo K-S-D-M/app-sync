@@ -17,6 +17,9 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.Buffer
+import okio.Sink
+import okio.Source
+import okio.Timeout
 import okio.source
 
 /**
@@ -77,7 +80,8 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
      * 安装一组 APK（base + splits），统一采用 install-create/write/commit 会话流程，
      * 分块写入并回调字节进度；写入完成后切换至 INSTALLING 阶段（目标设备安装中）。
      * 失败时统一抛出 IOException("Install failed: <pm 原始输出>")，保留原始错误信息以供归类。
-     * 不支持 cmd 的较旧设备回退至 dadb.install（无字节进度）。
+     * 不支持 cmd 特性的较旧设备（如 Android 10）改走 installLegacySession：
+     * 先以计数 Source 推送至临时目录，再经 pm 会话安装，同样回调字节进度。
      */
     suspend fun install(
         host: String,
@@ -93,10 +97,8 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
             val options: Array<String> = if (reinstall) arrayOf("-r") else emptyArray()
             if (dadb.supportsFeature("cmd")) {
                 installSession(dadb, apks, options, onProgress)
-            } else if (apks.size == 1) {
-                dadb.install(apks[0], *options)
             } else {
-                dadb.installMultiple(apks, *options)
+                installLegacySession(dadb, apks, options, onProgress)
             }
         } finally {
             SyncCoordinator.unregister(conn)
@@ -159,6 +161,67 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         val finalOut = dadb.execCmd("package", finalCmd, sessionId).use { it.source.readUtf8() }.trim()
         if (writeError != null) throw IOException("Install failed: $writeError")
         if (!finalOut.startsWith("Success")) throw IOException("Install failed: $finalOut")
+    }
+
+    /**
+     * 不支持 cmd 特性的设备（如 Android 10，adbd 未声明 cmd）的安装流程：
+     * dadb.install / installMultiple 在此类设备上为不透明传输、无字节回调，
+     * 主页进度卡只能显示不确定进度条。因此改为先把 APK 以计数 Source 推送至
+     * /data/local/tmp 临时目录（推送字节数即进度），再经 pm install-create /
+     * install-write（文件路径）/ install-commit 会话安装，最后清理临时文件。
+     */
+    private fun installLegacySession(
+        dadb: Dadb,
+        apks: List<File>,
+        options: Array<String>,
+        onProgress: (ByteProgress) -> Unit
+    ) {
+        val totalBytes = apks.sumOf { it.length() }
+        val startedAt = System.currentTimeMillis()
+        fun emit(sent: Long, phase: TransferPhase) = onProgress(ByteProgress(sent, totalBytes, phase, startedAt, System.currentTimeMillis()))
+        emit(0, TransferPhase.SENDING)
+
+        val remoteDir = "/data/local/tmp/appsync-${System.currentTimeMillis()}"
+        val remotePaths = apks.map { "$remoteDir/${it.name}" }
+        var sentBase = 0L
+        var lastEmit = 0L
+        try {
+            dadb.shell("mkdir -p $remoteDir")
+            apks.forEachIndexed { index, apk ->
+                if (SyncCoordinator.isStopRequested()) throw IOException(L10n.get(R.string.sync_stopped))
+                val counting = CountingSource(apk.source()) { read ->
+                    val now = System.currentTimeMillis()
+                    if (now - lastEmit >= 200 || sentBase + read >= totalBytes) {
+                        lastEmit = now
+                        emit(sentBase + read, TransferPhase.SENDING)
+                    }
+                }
+                dadb.push(counting, remotePaths[index], 420, apk.lastModified())
+                sentBase += apk.length()
+                emit(sentBase, TransferPhase.SENDING)
+            }
+
+            emit(totalBytes, TransferPhase.INSTALLING)
+            val optText = options.joinToString(" ")
+            val createOut = dadb.shell("pm install-create -S $totalBytes $optText").allOutput.trim()
+            if (!createOut.startsWith("Success")) throw IOException("Install failed: $createOut")
+            val sessionId = Regex("""\[(\w+)]""").find(createOut)?.groupValues?.get(1)
+                ?: throw IOException(L10n.get(R.string.devices_adb_install_session_parse_failed, createOut))
+            var writeError: String? = null
+            apks.forEachIndexed { index, apk ->
+                if (writeError != null) return@forEachIndexed
+                val resp = dadb.shell(
+                    "pm install-write -S ${apk.length()} $sessionId ${apk.name} ${remotePaths[index]}"
+                ).allOutput.trim()
+                if (!resp.startsWith("Success")) writeError = resp
+            }
+            val finalCmd = if (writeError == null) "install-commit" else "install-abandon"
+            val finalOut = dadb.shell("pm $finalCmd $sessionId").allOutput.trim()
+            if (writeError != null) throw IOException("Install failed: $writeError")
+            if (!finalOut.startsWith("Success")) throw IOException("Install failed: $finalOut")
+        } finally {
+            runCatching { dadb.shell("rm -rf $remoteDir") }
+        }
     }
 
     /**
@@ -307,4 +370,25 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
             runCatching { dadb.close() }
         }
     }
+}
+
+/** 计数 Source：统计已读字节数并回调，供无 cmd 特性设备的推送进度使用。 */
+internal class CountingSource(
+    private val delegate: Source,
+    private val onRead: (Long) -> Unit
+) : Source {
+    private var totalRead = 0L
+
+    override fun read(sink: Buffer, byteCount: Long): Long {
+        val read = delegate.read(sink, byteCount)
+        if (read > 0) {
+            totalRead += read
+            onRead(totalRead)
+        }
+        return read
+    }
+
+    override fun timeout(): Timeout = delegate.timeout()
+
+    override fun close() = delegate.close()
 }

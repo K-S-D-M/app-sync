@@ -1,5 +1,6 @@
 package com.lh.appsync
 
+import com.lh.appsync.adb.CountingSource
 import com.lh.appsync.agent.AuthRateLimiter
 import com.lh.appsync.agent.HttpRequest
 import com.lh.appsync.data.AppUpdate
@@ -15,6 +16,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import okio.Buffer
+import okio.source
 import org.junit.Test
 
 /** 鉴权与请求解析、更新校验、字节进度、预检、网段等纯逻辑测试 */
@@ -122,6 +125,26 @@ class SecurityAndProgressTests {
         assertTrue(text.contains("/s"))
         val done = ByteProgress(total, total, TransferPhase.INSTALLING, 0, 20_000)
         assertEquals(100, done.percent) // INSTALLING 文本来自字符串资源；单元测试无 Application，不校验文本内容
+    }
+
+    @Test
+    fun countingSourceReportsCumulativeBytes() {
+        val data = ByteArray(100_000) { (it % 251).toByte() }
+        val reports = mutableListOf<Long>()
+        val counting = CountingSource(data.inputStream().source()) { reports.add(it) }
+        val sink = Buffer()
+        var readTotal = 0L
+        while (true) {
+            val read = counting.read(sink, 16_384)
+            if (read == -1L) break
+            readTotal += read
+        }
+        counting.close()
+        assertEquals(data.size.toLong(), readTotal)
+        assertEquals(data.size.toLong(), sink.size)
+        assertTrue(reports.isNotEmpty())
+        assertEquals(data.size.toLong(), reports.last())
+        assertTrue(reports.zipWithNext().all { (a, b) -> b > a })
     }
 
     // ---------- 预检 ----------
