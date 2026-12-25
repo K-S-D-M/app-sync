@@ -54,7 +54,9 @@ class SyncEngine(
         val deviceId: String,
         val deviceName: String,
         val rawMessage: String,
-        val info: InstallFailures.Info
+        val info: InstallFailures.Info,
+        /** true 表示拉回至本机时安装失败（冲突处理为卸载本机版本）；false 表示推送至目标设备 */
+        val isPull: Boolean = false
     )
 
     fun needsNotice(kind: InstallFailures.Kind): Boolean = kind != InstallFailures.Kind.CONNECTION && kind != InstallFailures.Kind.OTHER

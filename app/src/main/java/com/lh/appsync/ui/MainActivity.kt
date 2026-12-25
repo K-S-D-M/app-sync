@@ -113,12 +113,17 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                     Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("${f.appLabel} → ${f.deviceName}", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (f.isPull) "${f.appLabel} ← ${f.deviceName}" else "${f.appLabel} → ${f.deviceName}",
+                        style = MaterialTheme.typography.titleSmall
+                    )
                     Text(f.info.detail, style = MaterialTheme.typography.bodySmall)
                     if (f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
-                        // 明确提醒用户数据将被清空：卸载目标设备上的应用，将删除该应用在目标设备上的全部数据
+                        // 明确提醒用户数据将被清空：推送时卸载目标设备版本，拉回时卸载本机版本
                         Text(
-                            stringResource(R.string.sync_uninstall_peer_warning),
+                            stringResource(
+                                if (f.isPull) R.string.sync_uninstall_local_warning else R.string.sync_uninstall_peer_warning
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -148,7 +153,17 @@ fun AppRoot(vm: SyncViewModel = viewModel()) {
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                         ) { Text(stringResource(R.string.sync_uninstall_peer_reinstall)) }
                     }
-                    TextButton(onClick = { vm.dismissFailureNotice() }) { Text(stringResource(R.string.common_got_it)) }
+                    TextButton(onClick = { vm.dismissFailureNotice() }) {
+                        Text(
+                            stringResource(
+                                if (f.isPull && f.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
+                                    R.string.sync_keep_local_version
+                                } else {
+                                    R.string.common_got_it
+                                }
+                            )
+                        )
+                    }
                 }
             }
         )

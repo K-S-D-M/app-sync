@@ -106,6 +106,7 @@ fun HelpScreen(onBack: () -> Unit) {
                     items = listOf(
                         stringResource(R.string.settings_help_failures_reasons),
                         stringResource(R.string.settings_help_failures_signature, SyncViewModel.REINSTALL_CONFIRM_TIMEOUT_SEC),
+                        stringResource(R.string.settings_help_failures_signature_pull),
                         stringResource(R.string.settings_help_failures_retry)
                     )
                 )

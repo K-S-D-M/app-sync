@@ -297,6 +297,7 @@
     <string name="settings_help_failures_title">6. Failures and signature conflicts</string>
     <string name="settings_help_failures_reasons">Install failures send a notification and display the reason in a dialog (signature mismatch, version downgrade, insufficient space, incompatible architecture, connection interruption, etc.). On Android 13 and later, allow notification permission on first launch; otherwise, notifications will not be displayed.</string>
     <string name="settings_help_failures_signature">\"Signature mismatch\" means the app with the same name on the target device has a different signing source, and Android does not allow it to be overwritten. The dialog provides a red \"Uninstall and reinstall\" button; after confirmation, the old package on the target device is uninstalled and this device version is reinstalled immediately (that app data on the target device is erased). If confirmation is not provided within %1$d seconds, the reinstall is skipped by default (the old package on the target device remains unchanged and installation on other devices is not blocked), and the app can be pushed again separately later.</string>
+    <string name="settings_help_failures_signature_pull">The same applies when pulling back: if this device already has the same app with a different signature, the pulled package is kept and a dialog offers \"Uninstall and reinstall\" (this device version and its data are erased) or \"Keep this device version\". With self-pairing over wireless debugging, uninstall and install happen silently; otherwise the system uninstall dialog opens and installation continues automatically after uninstall. In a batch pull, one conflict does not stop the rest; conflicts are queued and summarized.</string>
     <string name="settings_help_failures_retry">Connection failures are retried once automatically; other failures are reported immediately without retrying.</string>
     <string name="settings_help_history_settings_title">7. History and settings</string>
     <string name="settings_help_history_records">\"History\" records the success or failure and reason for every push and pull back, retaining up to 500 entries.</string>
@@ -375,6 +376,14 @@
     <string name="sync_reinstall_countdown">If \"Uninstall and reinstall\" is not tapped within %1$d seconds, this reinstall will be skipped automatically (the existing package on the target device remains unchanged, and installation on other devices is unaffected).</string>
     <string name="sync_raw_error">Raw error: %1$s</string>
     <string name="sync_uninstall_peer_reinstall">Uninstall and reinstall</string>
+    <string name="sync_uninstall_local_warning">⚠ Tapping \"Uninstall and reinstall\" first uninstalls this app on this device. Its data on this device (sign-in state, settings, local records, etc.) will be erased and cannot be recovered.</string>
+    <string name="sync_keep_local_version">Keep this device version</string>
+    <string name="sync_pull_conflict_summary">%1$d pulled item(s) have a signature conflict. Handle each in the dialog: uninstall this device version and install the pulled version, or keep this device version.</string>
+    <string name="sync_pull_uninstalling_local">Uninstalling %1$s on this device…</string>
+    <string name="sync_pull_local_uninstalled_installing">This device version uninstalled. Installing the pulled version of %1$s…</string>
+    <string name="sync_pull_uninstall_via_system">Please confirm uninstalling %1$s in the system dialog. Installation will continue automatically afterwards.</string>
+    <string name="sync_pull_uninstall_not_completed">Uninstall of %1$s was not completed, so the pulled version was not installed. Pull it again after uninstalling this device version.</string>
+    <string name="sync_pull_conflict_files_gone">The pulled package is no longer available. Please pull the app again.</string>
     <string name="sync_pairing">Pairing</string>
     <string name="sync_pairing_result">Pairing result</string>
     <string name="sync_ok">OK</string>

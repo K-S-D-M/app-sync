@@ -157,6 +157,16 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     /** 重新安装确认的超时任务句柄；关闭或确认对话框时取消 */
     private var reinstallTimeoutJob: Job? = null
 
+    /** 待显示的安装失败提醒队列：批量同步或拉回中多个冲突逐个提示，不相互覆盖 */
+    private val failureNoticeQueue = ArrayDeque<SyncEngine.FailureNotice>()
+
+    /** 拉回签名冲突待处理项：保留已拉回的 APK 文件，确认卸载本机版本后直接安装，无需重新拉回 */
+    private data class PullConflict(val device: TargetDevice, val files: List<java.io.File>)
+    private val pullConflicts = mutableMapOf<String, PullConflict>()
+
+    /** 已提交系统安装器、等待结果的拉回 APK 文件：签名冲突时转入 pullConflicts 保留，其余结果后清除 */
+    private val pendingManualPullFiles = mutableMapOf<String, List<java.io.File>>()
+
     private val _guide = MutableStateFlow<ConnectGuide?>(null)
     val guide: StateFlow<ConnectGuide?> = _guide.asStateFlow()
 
@@ -228,10 +238,19 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         val dev = pullDevice ?: return
         val ok = ev.status == android.content.pm.PackageInstaller.STATUS_SUCCESS
         val rawMsg = ev.message
+        val label = _compareItems.value.firstOrNull { it.packageName == ev.packageName }?.label ?: ev.packageName
         if (!ok) {
+            val info = InstallFailures.classify(rawMsg)
+            if (info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
+                pendingManualPullFiles.remove(ev.packageName)?.let { files ->
+                    pullConflicts[ev.packageName] = PullConflict(dev, files)
+                }
+            } else {
+                pendingManualPullFiles.remove(ev.packageName)?.firstOrNull()?.parentFile?.deleteRecursively()
+            }
             showFailureNotice(
                 SyncEngine.FailureNotice(
-                    appLabel = ev.packageName,
+                    appLabel = label,
                     packageName = ev.packageName,
                     deviceId = dev.id,
                     deviceName = dev.name,
@@ -242,10 +261,13 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                         } else {
                             it
                         }
-                    }
+                    },
+                    isPull = true
                 )
             )
-            SystemNotifier.notifyFailure(getApplication(), L10n.get(R.string.sync_pull_install_failed_title), ev.packageName, rawMsg)
+            SystemNotifier.notifyFailure(getApplication(), L10n.get(R.string.sync_pull_install_failed_title), label, rawMsg)
+        } else {
+            pendingManualPullFiles.remove(ev.packageName)?.firstOrNull()?.parentFile?.deleteRecursively()
         }
         viewModelScope.launch {
             recordPullResult(dev, ev.packageName, ok, rawMsg, ev.status)
@@ -766,13 +788,57 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
      * 本机已完成无线调试自配对时经本机 ADB 静默安装（含 split APK），无需逐个确认；
      * 无法自连时回退至系统安装器，由系统对话框逐个确认。
      * 静默安装因传输或连接原因失败时亦回退至系统安装器；包管理器的明确拒绝
-     * （如签名冲突、版本降级）手动安装同样无法解决，仅显示失败原因，不重复提交。
+     * （版本降级等）手动安装同样无法解决，仅显示失败原因，不重复提交。
+     * 签名冲突单独处理：保留已拉回的 APK 并排队提示，确认后卸载本机版本再安装；
+     * 批量拉回中单个冲突不中断整批，其余应用继续处理，结束时汇总冲突数量。
      */
+    /** 拉回预检：本机已安装同包名应用且与拉回 APK 签名不同时返回 true（无法读取签名时不阻断） */
+    private fun localSignatureMismatch(pkg: String, files: List<java.io.File>): Boolean {
+        val ctx = getApplication<Application>()
+        val pm = ctx.packageManager
+        val flags = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
+        }
+        fun digests(info: android.content.pm.PackageInfo?): Set<String> {
+            val signers = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                info?.signingInfo?.apkContentsSigners
+            } else {
+                @Suppress("DEPRECATION") info?.signatures
+            } ?: return emptySet()
+            return signers.map { sig ->
+                java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+                    .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            }.toSet()
+        }
+        val installed = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(pkg, android.content.pm.PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                @Suppress("DEPRECATION") pm.getPackageInfo(pkg, flags)
+            }
+        }.getOrNull() ?: return false
+        val archive = files.firstOrNull()?.let { f ->
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    pm.getPackageArchiveInfo(f.absolutePath, android.content.pm.PackageManager.PackageInfoFlags.of(flags.toLong()))
+                } else {
+                    @Suppress("DEPRECATION") pm.getPackageArchiveInfo(f.absolutePath, flags)
+                }
+            }.getOrNull()
+        }
+        val a = digests(installed)
+        val b = digests(archive)
+        return a.isNotEmpty() && b.isNotEmpty() && a.intersect(b).isEmpty()
+    }
+
     private suspend fun pullFromDevice(device: TargetDevice, pkgs: List<String>) {
         pullDevice = device
         val ctx = getApplication<Application>()
         var submitted = 0
         var silentOk = 0
+        var conflicts = 0
         // 整个批次仅解析一次本机端点，避免每个应用重复发现
         val selfEp = runCatching { resolveSelfAdb() }.getOrNull()
         if (selfEp == null) {
@@ -793,7 +859,21 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     SyncService.update(ctx, L10n.get(R.string.sync_pull_progress, pkg, bytes.describe()))
                 }
                 _pullProgress.value = null
+                val label = _compareItems.value.firstOrNull { it.packageName == pkg }?.label ?: pkg
+                if (localSignatureMismatch(pkg, files)) {
+                    // 本机同包名应用签名不同：静默与手动安装均会被拒绝，保留 APK 排队提示卸载本机版本
+                    conflicts++
+                    pullConflicts[pkg] = PullConflict(device, files)
+                    val info = InstallFailures.classify("INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match")
+                    showFailureNotice(
+                        SyncEngine.FailureNotice(label, pkg, device.id, device.name, "", info, isPull = true)
+                    )
+                    SystemNotifier.notifyFailure(ctx, info.title, label, info.detail)
+                    recordPullResult(device, pkg, ok = false, rawMsg = "INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match")
+                    return@forEach
+                }
                 var installedSilently = false
+                var retainFiles = false
                 if (selfEp != null) {
                     try {
                         _pullProgress.value = L10n.get(R.string.sync_pull_silent_installing, pkg)
@@ -806,18 +886,26 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                         val msg = e.message ?: e.javaClass.simpleName
                         AppLogger.w("SelfAdb", "静默安装失败 $pkg：$msg")
                         if (msg.contains("INSTALL_FAILED")) {
-                            // 包管理器明确拒绝：显示失败原因，不再提交系统安装器重复失败
+                            // 包管理器明确拒绝：显示失败原因，不再提交系统安装器重复失败；
+                            // 签名冲突保留 APK，确认卸载本机版本后可直接安装
+                            val info = InstallFailures.classify(msg)
+                            if (info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
+                                conflicts++
+                                pullConflicts[pkg] = PullConflict(device, files)
+                                retainFiles = true
+                            }
                             showFailureNotice(
                                 SyncEngine.FailureNotice(
-                                    appLabel = pkg,
+                                    appLabel = label,
                                     packageName = pkg,
                                     deviceId = device.id,
                                     deviceName = device.name,
                                     rawMessage = msg,
-                                    info = InstallFailures.classify(msg)
+                                    info = info,
+                                    isPull = true
                                 )
                             )
-                            SystemNotifier.notifyFailure(ctx, L10n.get(R.string.sync_pull_install_failed_title), pkg, msg)
+                            SystemNotifier.notifyFailure(ctx, L10n.get(R.string.sync_pull_install_failed_title), label, msg)
                             recordPullResult(device, pkg, ok = false, rawMsg = msg)
                             installedSilently = true // 已处理完毕，不回退手动安装
                         } else {
@@ -830,9 +918,11 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                 if (!installedSilently) {
                     LocalInstaller.install(ctx, pkg, files)
                     submitted++
+                    // 保留缓存副本至安装结果返回：签名冲突时确认卸载本机版本后直接安装
+                    pendingManualPullFiles[pkg] = files
+                    retainFiles = true
                 }
-                // 安装已完成或会话已提交（系统已将 APK 复制至安装会话），缓存副本可立即清除
-                runCatching { dir.deleteRecursively() }
+                if (!retainFiles) runCatching { dir.deleteRecursively() }
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
                 showFailureNotice(
@@ -842,14 +932,17 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                         deviceId = device.id,
                         deviceName = device.name,
                         rawMessage = msg,
-                        info = InstallFailures.Info(InstallFailures.Kind.CONNECTION, L10n.get(R.string.sync_pull_failed_title), msg.take(160))
+                        info = InstallFailures.Info(InstallFailures.Kind.CONNECTION, L10n.get(R.string.sync_pull_failed_title), msg.take(160)),
+                        isPull = true
                     )
                 )
                 SystemNotifier.notifyFailure(ctx, L10n.get(R.string.sync_pull_failed_title), "$pkg ← ${device.name}", msg.take(160))
             }
         }
         pendingPullResults = submitted
-        _toast.value = when {
+        if (conflicts > 0) {
+            _toast.value = L10n.get(R.string.sync_pull_conflict_summary, conflicts)
+        } else _toast.value = when {
             submitted > 0 && selfEp == null ->
                 L10n.quantity(R.plurals.sync_submitted_for_install, submitted) + "\n" + L10n.get(R.string.sync_pull_manual_hint)
             submitted > 0 -> L10n.quantity(R.plurals.sync_submitted_for_install, submitted)
@@ -1076,8 +1169,12 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         _toast.value = L10n.get(R.string.apps_stopping_transfer)
     }
 
-    /** 签名冲突处理：卸载目标设备上的同名应用包，随后立即重新安装本设备的 APK */
+    /** 签名冲突处理：推送时卸载目标设备上的同名应用并重新安装；拉回时卸载本机版本并安装已拉回的 APK */
     fun resolveConflictAndInstall(f: SyncEngine.FailureNotice) {
+        if (f.isPull) {
+            resolvePullConflict(f)
+            return
+        }
         val device = _devices.value.firstOrNull { it.id == f.deviceId } ?: run {
             dismissFailureNotice()
             _toast.value = L10n.get(R.string.sync_device_no_longer_exists)
@@ -1143,6 +1240,74 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
                     showFailureNotice(f.copy(rawMessage = L10n.get(R.string.sync_reinstall_after_uninstall_failed)))
                 }
             } catch (e: Exception) {
+                _toast.value = L10n.get(R.string.sync_uninstall_failed, e.message ?: e.javaClass.simpleName)
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    /**
+     * 拉回签名冲突处理：确认后卸载本机同包名应用（数据将被清除），随后安装保留的拉回 APK。
+     * 本机自连 ADB 可用时全程静默；不可用时打开系统卸载界面，检测到卸载完成后自动提交安装。
+     */
+    private fun resolvePullConflict(f: SyncEngine.FailureNotice) {
+        val conflict = pullConflicts.remove(f.packageName)
+        dismissFailureNotice()
+        if (conflict == null) {
+            _toast.value = L10n.get(R.string.sync_pull_conflict_files_gone)
+            return
+        }
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            _busy.value = true
+            try {
+                val selfEp = runCatching { resolveSelfAdb() }.getOrNull()
+                if (selfEp != null) {
+                    _toast.value = L10n.get(R.string.sync_pull_uninstalling_local, f.appLabel)
+                    withContext(Dispatchers.IO) { adb.uninstall(selfEp.host, selfEp.port, f.packageName) }
+                    AppLogger.i("Conflict", "已卸载本机 ${f.appLabel}，开始安装拉回版本")
+                    _toast.value = L10n.get(R.string.sync_pull_local_uninstalled_installing, f.appLabel)
+                    try {
+                        withContext(Dispatchers.IO) { adb.install(selfEp.host, selfEp.port, conflict.files) }
+                        recordPullResult(conflict.device, f.packageName, ok = true, rawMsg = "")
+                        if (_compareDevice.value?.id == conflict.device.id) openCompare(conflict.device)
+                    } catch (e: Exception) {
+                        val msg = e.message ?: e.javaClass.simpleName
+                        showFailureNotice(f.copy(rawMessage = msg, info = InstallFailures.classify(msg)))
+                        recordPullResult(conflict.device, f.packageName, ok = false, rawMsg = msg)
+                    } finally {
+                        conflict.files.firstOrNull()?.parentFile?.deleteRecursively()
+                    }
+                } else {
+                    // 无自连 ADB：引导系统卸载界面，轮询检测卸载完成后自动继续安装
+                    _toast.value = L10n.get(R.string.sync_pull_uninstall_via_system, f.appLabel)
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_DELETE,
+                        android.net.Uri.parse("package:" + f.packageName)
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { ctx.startActivity(intent) }
+                    var uninstalled = false
+                    for (i in 1..120) {
+                        delay(1000)
+                        if (runCatching { ctx.packageManager.getPackageInfo(f.packageName, 0) }.isFailure) {
+                            uninstalled = true
+                            break
+                        }
+                    }
+                    if (uninstalled) {
+                        pullDevice = conflict.device
+                        pendingPullResults += 1
+                        pendingManualPullFiles[f.packageName] = conflict.files
+                        LocalInstaller.install(ctx, f.packageName, conflict.files)
+                        _toast.value = L10n.get(R.string.sync_pull_local_uninstalled_installing, f.appLabel)
+                    } else {
+                        conflict.files.firstOrNull()?.parentFile?.deleteRecursively()
+                        _toast.value = L10n.get(R.string.sync_pull_uninstall_not_completed, f.appLabel)
+                    }
+                }
+            } catch (e: Exception) {
+                conflict.files.firstOrNull()?.parentFile?.deleteRecursively()
                 _toast.value = L10n.get(R.string.sync_uninstall_failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 _busy.value = false
@@ -1227,6 +1392,18 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
      * 超时未确认时自动跳过重新安装（不卸载目标设备应用、不计入成功），关闭对话框并提示用户，避免流程阻塞。
      */
     private fun showFailureNotice(f: SyncEngine.FailureNotice) {
+        // 已有对话框显示时排队，逐个提示，避免批量冲突相互覆盖
+        val current = _failureNotice.value
+        if (current != null && (current.packageName != f.packageName || current.deviceId != f.deviceId || current.isPull != f.isPull)) {
+            if (failureNoticeQueue.none { it.packageName == f.packageName && it.deviceId == f.deviceId && it.isPull == f.isPull }) {
+                failureNoticeQueue.addLast(f)
+            }
+            return
+        }
+        presentFailureNotice(f)
+    }
+
+    private fun presentFailureNotice(f: SyncEngine.FailureNotice) {
         reinstallTimeoutJob?.cancel()
         _failureNotice.value = f
         AppLogger.w("Failure", "${f.appLabel} → ${f.deviceName}：${f.info.title}" + (f.rawMessage.ifBlank { "" }.let { if (it.isBlank()) "" else " [$it]" }))
@@ -1244,8 +1421,12 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             if (_failureNotice.value?.packageName == f.packageName && _failureNotice.value?.deviceId == f.deviceId) {
                 _failureNotice.value = null
                 _reinstallCountdown.value = 0
-                AppLogger.i("Conflict", "确认超时，已跳过重新安装 ${f.appLabel} → ${f.deviceName}（目标设备原有应用未作更改）")
+                if (f.isPull) {
+                    pullConflicts.remove(f.packageName)?.files?.firstOrNull()?.parentFile?.deleteRecursively()
+                }
+                AppLogger.i("Conflict", "确认超时，已跳过重新安装 ${f.appLabel}（原有应用未作更改）")
                 _toast.value = L10n.get(R.string.sync_reinstall_skipped_timeout, f.appLabel)
+                showNextFailureNotice()
             }
         }
     }
@@ -1253,7 +1434,18 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissFailureNotice() {
         reinstallTimeoutJob?.cancel()
         _reinstallCountdown.value = 0
+        val current = _failureNotice.value
         _failureNotice.value = null
+        // 取消拉回冲突处理即保留本机版本，清除保留的拉回 APK
+        if (current?.isPull == true && current.info.kind == InstallFailures.Kind.SIGNATURE_MISMATCH) {
+            pullConflicts.remove(current.packageName)?.files?.firstOrNull()?.parentFile?.deleteRecursively()
+        }
+        showNextFailureNotice()
+    }
+
+    private fun showNextFailureNotice() {
+        if (_failureNotice.value != null) return
+        failureNoticeQueue.removeFirstOrNull()?.let { presentFailureNotice(it) }
     }
 
     fun dismissPairMessage() {
