@@ -1,0 +1,5 @@
+1.10.0 update:
+• Silent pull-back install via self wireless-debugging ADB
+• Signature-conflict handling when pulling apps back
+• Compare page shows transfer speed and byte progress; home list scrolls during sync
+• Dialog display fixes; delete-device confirmation
