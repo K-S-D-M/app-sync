@@ -92,7 +92,10 @@ object AdbMdns {
         // 多播锁：未持有时部分 ROM 会过滤 mDNS 多播包，导致发现不到无线调试设备
         val multicastLock = runCatching {
             (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
-                .createMulticastLock("appsync-mdns").apply { setReferenceCounted(false); acquire() }
+                .createMulticastLock("appsync-mdns").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
         }.getOrNull()
         try {
             findConnectAllLocked(ctx, timeoutMs)
