@@ -15,9 +15,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import okio.Buffer
 import okio.source
+import org.junit.Assert.fail
 import org.junit.Test
 
 /** 鉴权与请求解析、更新校验、字节进度、预检、网段等纯逻辑测试 */
