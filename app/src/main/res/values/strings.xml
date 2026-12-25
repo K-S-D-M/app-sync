@@ -212,6 +212,7 @@
     <string name="compare_row_only_local">This device %1$s · Not installed on target device</string>
     <string name="compare_row_only_remote">Only installed on target device (version %1$d) · Select to pull back</string>
     <string name="compare_row_same">Same version %1$s</string>
+    <string name="compare_row_same_pull">Same version %1$s · select to pull back and overwrite</string>
     <string name="compare_guide_title">Cannot connect to %1$s:%2$d</string>
     <string name="compare_guide_reason">Reason: %1$s</string>
     <string name="compare_guide_common_title">Common causes and solutions:</string>

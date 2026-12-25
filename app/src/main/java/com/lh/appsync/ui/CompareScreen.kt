@@ -71,13 +71,17 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
         items.filter { it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL }
     }
     val pullable = remember(items) {
-        items.filter { it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE }
+        // 版本相同亦可勾选拉回覆盖（自开发 DEV 版等 versionCode 相同但内容不同的情形）
+        items.filter {
+            it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE ||
+                it.kind == DeviceCompare.DiffKind.SAME
+        }
     }
     val pushSelected = remember(selected, items) {
         selected.count { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL) } }
     }
     val pullSelected = remember(selected, items) {
-        selected.count { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) } }
+        selected.count { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE || it.kind == DeviceCompare.DiffKind.SAME) } }
     }
 
     // 系统返回键：返回主界面，而非直接退出应用
@@ -242,13 +246,8 @@ fun CompareScreen(vm: SyncViewModel, device: TargetDevice, onBack: () -> Unit) {
                 items(displayed, key = { it.packageName }) { it ->
                     val checked = it.packageName in selected
                     val ignored = it.packageName in ignoredApps
-                    val canSync = !ignored &&
-                        (
-                            it.kind == DeviceCompare.DiffKind.LOCAL_NEWER ||
-                                it.kind == DeviceCompare.DiffKind.ONLY_LOCAL ||
-                                it.kind == DeviceCompare.DiffKind.REMOTE_NEWER ||
-                                it.kind == DeviceCompare.DiffKind.ONLY_REMOTE
-                            )
+                    // 全部差异类型均可勾选：版本相同勾选后拉回覆盖本机版本
+                    val canSync = !ignored
                     Box(Modifier.animateItem()) {
                         CompareRow(it, checked, canSync, ignored) { if (canSync) vm.toggleCompare(it.packageName) }
                     }
@@ -332,7 +331,7 @@ fun CompareRow(item: DeviceCompare.CompareItem, checked: Boolean, canSync: Boole
                     DeviceCompare.DiffKind.REMOTE_NEWER -> stringResource(R.string.compare_row_remote_newer, item.remoteVersionCode, item.localVersionName, item.localVersionCode)
                     DeviceCompare.DiffKind.ONLY_LOCAL -> stringResource(R.string.compare_row_only_local, item.localVersionName)
                     DeviceCompare.DiffKind.ONLY_REMOTE -> stringResource(R.string.compare_row_only_remote, item.remoteVersionCode)
-                    else -> stringResource(R.string.compare_row_same, item.localVersionName)
+                    else -> stringResource(R.string.compare_row_same_pull, item.localVersionName)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = color

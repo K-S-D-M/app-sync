@@ -4,7 +4,7 @@ package com.lh.appsync.data
  * 对比本设备与目标设备的应用版本。
  *
  * 目标设备版本数据通过一条命令获取：
- *   adb shell cmd package list packages -3 --show-versioncode
+ *   adb shell cmd package list packages -3 --user <id> --show-versioncode（逐个用户查询，含工作资料与双开）
  *   输出形如：package:com.example versionCode:123
  */
 object DeviceCompare {
@@ -35,6 +35,12 @@ object DeviceCompare {
             if (m != null) map[m.groupValues[1]] = m.groupValues[2].toLong()
         }
         return map
+    }
+
+    /** 解析 `pm list users` 输出中的用户 ID（含工作资料、双开等次要用户）；解析失败时仅返回主用户 0 */
+    fun parseUsers(raw: String): List<Int> {
+        val ids = Regex("""UserInfo\{(\d+):""").findAll(raw).map { it.groupValues[1].toInt() }.distinct().toList()
+        return if (0 in ids) ids else listOf(0) + ids
     }
 
     /** 对比本设备应用列表（已过滤）与目标设备的包名至版本映射 */

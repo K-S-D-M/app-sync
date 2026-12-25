@@ -84,6 +84,18 @@ class LogicTests {
     }
 
     @Test
+    fun parseUsers() {
+        val raw = """
+            Users:
+                UserInfo{0:Owner:13} running
+                UserInfo{10:Work:30} running
+                UserInfo{999:dual:0} running
+        """.trimIndent()
+        assertEquals(listOf(0, 10, 999), DeviceCompare.parseUsers(raw))
+        assertEquals(listOf(0), DeviceCompare.parseUsers("garbage"))
+    }
+
+    @Test
     fun compareKinds() {
         fun app(pkg: String, code: Long) = AppEntry(pkg, pkg, "1.0", code, false, emptyList(), 0L)
         val local = listOf(app("a", 10), app("b", 5), app("c", 7), app("d", 1))

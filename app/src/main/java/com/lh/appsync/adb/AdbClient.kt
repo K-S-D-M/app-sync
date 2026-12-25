@@ -275,12 +275,33 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
         }
     }
 
-    /** 获取设备上全部第三方应用包及版本号（通过一条命令完成） */
+    /** 目标设备全部用户 ID（主用户、工作资料、双开等）；查询失败时仅主用户 */
+    private fun remoteUsers(dadb: Dadb): List<Int> = runCatching {
+        DeviceCompare.parseUsers(dadb.shell("pm list users").output)
+    }.getOrDefault(listOf(0))
+
+    /**
+     * 获取设备上全部第三方应用包及版本号。
+     * 逐个用户查询（含工作资料、双开空间中的应用，此前仅查主用户会漏掉），
+     * 并补充已停用应用（-d）；同一包名取最高版本号。
+     */
     suspend fun remotePackages(host: String, port: Int): Map<String, Long> = withContext(Dispatchers.IO) {
         val dadb = make(host, port, 8000, 20000)
         try {
-            val out = dadb.shell("cmd package list packages -3 --show-versioncode").output
-            DeviceCompare.parseRemotePackages(out)
+            val merged = LinkedHashMap<String, Long>()
+            val users = remoteUsers(dadb)
+            for (user in users) {
+                for (flag in listOf("", " -d")) {
+                    val out = runCatching {
+                        dadb.shell("cmd package list packages -3$flag --user $user --show-versioncode").output
+                    }.getOrDefault("")
+                    DeviceCompare.parseRemotePackages(out).forEach { (pkg, code) ->
+                        if (code > (merged[pkg] ?: Long.MIN_VALUE)) merged[pkg] = code
+                    }
+                }
+            }
+            AppLogger.i("Compare", "目标设备第三方应用枚举完成：用户 $users，共 ${merged.size} 个应用包")
+            merged
         } finally {
             runCatching { dadb.close() }
         }
@@ -290,9 +311,15 @@ class AdbClient(private val keyPair: AdbKeyPair? = null) {
     suspend fun remoteApkPaths(host: String, port: Int, packageName: String): List<String> = withContext(Dispatchers.IO) {
         val dadb = make(host, port, 8000, 20000)
         try {
-            val out = dadb.shell("pm path $packageName").output
-            out.lineSequence().map { it.trim() }.filter { it.startsWith("package:") }
-                .map { it.removePrefix("package:").trim() }.filter { it.isNotEmpty() }.toList()
+            // 主用户查不到时逐个次要用户查询（工作资料、双开空间中的应用路径）
+            var paths = emptyList<String>()
+            for (user in remoteUsers(dadb)) {
+                val out = runCatching { dadb.shell("pm path --user $user $packageName").output }.getOrDefault("")
+                paths = out.lineSequence().map { it.trim() }.filter { it.startsWith("package:") }
+                    .map { it.removePrefix("package:").trim() }.filter { it.isNotEmpty() }.toList()
+                if (paths.isNotEmpty()) break
+            }
+            paths
         } finally {
             runCatching { dadb.close() }
         }

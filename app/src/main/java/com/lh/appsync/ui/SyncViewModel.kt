@@ -725,7 +725,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
 
         val items = _compareItems.value
         val pushPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.LOCAL_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_LOCAL) } }
-        val pullPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE) } }
+        // 版本相同勾选后亦拉回覆盖（DEV 版等 versionCode 相同但内容不同时手动同步）
+        val pullPkgs = pkgs.filter { p -> items.any { it.packageName == p && (it.kind == DeviceCompare.DiffKind.REMOTE_NEWER || it.kind == DeviceCompare.DiffKind.ONLY_REMOTE || it.kind == DeviceCompare.DiffKind.SAME) } }
         val localMap = compareLocalApps.ifEmpty { _apps.value.associateBy { it.packageName } }
         val targets = pushPkgs.mapNotNull { localMap[it] }
         if (targets.isEmpty() && pullPkgs.isEmpty()) {
