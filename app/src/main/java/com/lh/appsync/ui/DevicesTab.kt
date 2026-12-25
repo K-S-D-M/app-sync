@@ -346,7 +346,15 @@ fun DevicesTab(vm: SyncViewModel) {
 
         item {
             Spacer(Modifier.height(12.dp))
-            OutlineButton(onClick = { nameError = false; hostError = false; portError = false; showDialog = true }, Modifier.fillMaxWidth()) { L10n.get(R.string.devices_add_manually) }
+            OutlineButton(
+                onClick = {
+                    nameError = false
+                    hostError = false
+                    portError = false
+                    showDialog = true
+                },
+                Modifier.fillMaxWidth()
+            ) { L10n.get(R.string.devices_add_manually) }
             Spacer(Modifier.height(80.dp))
         }
     }
@@ -374,7 +382,10 @@ fun DevicesTab(vm: SyncViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         name,
-                        { name = it; nameError = false },
+                        {
+                            name = it
+                            nameError = false
+                        },
                         label = { Text(stringResource(R.string.devices_field_name)) },
                         isError = nameError,
                         supportingText = if (nameError) {
@@ -388,7 +399,10 @@ fun DevicesTab(vm: SyncViewModel) {
                     )
                     OutlinedTextField(
                         host,
-                        { host = it; hostError = false },
+                        {
+                            host = it
+                            hostError = false
+                        },
                         label = { Text(stringResource(R.string.devices_field_ip)) },
                         isError = hostError,
                         supportingText = if (hostError) {
@@ -402,7 +416,10 @@ fun DevicesTab(vm: SyncViewModel) {
                     )
                     OutlinedTextField(
                         port,
-                        { port = it; portError = false },
+                        {
+                            port = it
+                            portError = false
+                        },
                         label = { Text(stringResource(R.string.devices_field_port)) },
                         isError = portError,
                         supportingText = if (portError) {
@@ -445,7 +462,10 @@ fun DevicesTab(vm: SyncViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         editName,
-                        { editName = it; editNameError = false },
+                        {
+                            editName = it
+                            editNameError = false
+                        },
                         label = { Text(stringResource(R.string.devices_field_name)) },
                         isError = editNameError,
                         supportingText = if (editNameError) {
@@ -459,7 +479,10 @@ fun DevicesTab(vm: SyncViewModel) {
                     )
                     OutlinedTextField(
                         editHost,
-                        { editHost = it; editHostError = false },
+                        {
+                            editHost = it
+                            editHostError = false
+                        },
                         label = { Text(stringResource(R.string.devices_field_ip)) },
                         isError = editHostError,
                         supportingText = if (editHostError) {
@@ -473,7 +496,10 @@ fun DevicesTab(vm: SyncViewModel) {
                     )
                     OutlinedTextField(
                         editPort,
-                        { editPort = it; editPortError = false },
+                        {
+                            editPort = it
+                            editPortError = false
+                        },
                         label = { Text(stringResource(R.string.devices_field_port)) },
                         isError = editPortError,
                         supportingText = if (editPortError) {
