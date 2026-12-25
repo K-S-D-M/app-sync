@@ -11,12 +11,12 @@ import com.lh.appsync.sync.Subnet
 import com.lh.appsync.sync.TransferPhase
 import java.io.ByteArrayInputStream
 import java.io.File
+import okio.Buffer
+import okio.source
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import okio.Buffer
-import okio.source
 import org.junit.Assert.fail
 import org.junit.Test
 
